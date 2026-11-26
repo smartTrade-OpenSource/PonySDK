@@ -245,7 +245,7 @@ public class DropDownContainerTest extends PSuite {
     }
 
     @Test
-    public void clickOnOpenedMultilevelDropDownKeepsItOpen() {
+    public void clickOnOpenedMultilevelRootDropDownClosesIt() {
         final DefaultDropDownContainerConfiguration configuration = new DefaultDropDownContainerConfiguration();
         configuration.enableMultilevel();
         final TestDropDown dropDown = attach(new TestDropDown(configuration));
@@ -253,7 +253,23 @@ public class DropDownContainerTest extends PSuite {
         PEmulator.click(dropDown.mainButton);
         assertTrue(dropDown.isOpen());
         PEmulator.click(dropDown.mainButton);
-        assertTrue(dropDown.isOpen());
+        assertFalse(dropDown.isOpen());
+    }
+
+    @Test
+    public void clickOnOpenedMultilevelSubLevelKeepsItOpen() {
+        final DefaultDropDownContainerConfiguration parentConfiguration = new DefaultDropDownContainerConfiguration();
+        parentConfiguration.enableMultilevel();
+        final TestDropDown parent = attach(new TestDropDown(parentConfiguration));
+        final DefaultDropDownContainerConfiguration subLevelConfiguration = new DefaultDropDownContainerConfiguration();
+        subLevelConfiguration.enableMultilevel();
+        final TestDropDown subLevel = attach(new TestDropDown(subLevelConfiguration));
+        parent.defineAsMultiLevelParent(subLevel);
+
+        PEmulator.click(subLevel.mainButton);
+        assertTrue(subLevel.isOpen());
+        PEmulator.click(subLevel.mainButton);
+        assertTrue(subLevel.isOpen());
     }
 
     @Test

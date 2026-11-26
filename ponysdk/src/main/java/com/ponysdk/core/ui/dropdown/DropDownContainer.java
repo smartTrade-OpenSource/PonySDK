@@ -108,6 +108,8 @@ public abstract class DropDownContainer<V, C extends DropDownContainerConfigurat
     public abstract void setValue(V value);
 
     private boolean focused;
+    // True when another multilevel dropdown declared this one as its sub-level (see defineAsMultiLevelParent)
+    private boolean subLevel;
 
     @Override
     public PFlowPanel asWidget() {
@@ -201,9 +203,10 @@ public abstract class DropDownContainer<V, C extends DropDownContainerConfigurat
 
             final PClickHandler clickHandler = e -> {
                 final boolean visible = !container.isVisible();
-                if (configuration.isMultilevelEnabled() && !visible && isOpen()) {
+                if (subLevel && configuration.isMultilevelEnabled() && !visible && isOpen()) {
                     // To enhance the user experience of the multilevel dropdown, we prevent hiding the sublevel on click.
                     // Instead, the task of hiding the sublevel will be performed when the user hovers the mouse over it.
+                    // The first level is opened by a click, so a second click closes it.
                     return;
                 }
                 setContainerVisible(visible);
@@ -367,6 +370,7 @@ public abstract class DropDownContainer<V, C extends DropDownContainerConfigurat
     }
 
     public void defineAsMultiLevelParent(final DropDownContainer<?, ?> dropdown) {
+        dropdown.subLevel = true;
         container.defineAsMultiLevelParent(dropdown.container);
     }
 
