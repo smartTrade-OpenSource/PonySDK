@@ -21,11 +21,11 @@ properties; the strict policy of ADR-0015.
 ## Decision
 
 1. `com.ponysdk.core.ui.chart.PChart`, a `PAddOnComposite<PElement>` built with `PChart.builder(type, series...)`:
-   `LINE`, `AREA` or `BAR`; `title`, `decimals`, `window`, `maxPoints`, `interval`, `dataTable`, `sparkline`, `minSpan`, `steps`. Points go in with
+   `LINE`, `AREA` or `BAR`; `title`, `decimals`, `window`, `maxPoints`, `interval`, `dataTable`, `sparkline`, `minSpan`, `steps`, `band`. Points go in with
    `append(time, values...)` on the UI thread, `offer(series, value)` from any thread, `clear()`. The signature of
    the addon is the class's name; nothing is added to the protocol.
 2. **The wire is the addon's typed arrays.** Creation arguments (`PADDON_CREATION_ARGS`): type, decimals, window,
-   maxPoints, title, table rows, sparkline, least span, steps, series names. A point is a `PADDON_METHOD` "append" with `PADDON_ARGUMENTS`: the time
+   maxPoints, title, table rows, sparkline, least span, steps, the band's low and high series (-1 for none), series names. A point is a `PADDON_METHOD` "append" with `PADDON_ARGUMENTS`: the time
    since the previous point, then for each series its change since the previous point in units of 10<sup>-decimals</sup>,
    or null for no change. The array encoder already writes the smallest of byte, short, int and long: a price that
    moved by a few units is a tag and a byte. The server and the terminal each keep the previous point (`PChart`, and
@@ -57,7 +57,10 @@ properties; the strict policy of ADR-0015.
    series' last value is a dashed hairline across the box under the data, and that value is written in a pill of the
    series' colour at the end of its line, a dot on its point (in `--pony-surface`); the tooltip stays. The window's high
    and low are written faint beside the data at their height, where no pill covers them, and the window's length at the
-   bottom left (`1m`): without them a small move and a large one fill the box alike. Its area is
+   bottom left (`1m`): without them a small move and a large one fill the box alike.
+   `band(low, high)` draws two series as the ground between them, faint in the low one's colour, stepped as the lines
+   are, in place of two lines: a bid and an ask around their mid. They stay in the tooltip and the table; a sparkline
+   writes no last value, guide or range for them, and its value axis still holds them. Its area is
    lighter than a full chart's, a ground under the line. It is for a
    chart a few lines high beside the figure it follows. `minSpan(span)` keeps the value axis at least that wide,
    centred on the data: a series that moves less stays near the middle instead of filling the box with its noise.

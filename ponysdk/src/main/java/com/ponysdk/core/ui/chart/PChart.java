@@ -158,7 +158,7 @@ public final class PChart extends PAddOnComposite<PElement> {
     }
 
     private static Object[] creationArguments(final Builder builder) {
-        final Object[] args = new Object[9 + builder.names.length];
+        final Object[] args = new Object[11 + builder.names.length];
         args[0] = builder.type.name().toLowerCase(Locale.ROOT);
         args[1] = builder.decimals;
         args[2] = builder.window.toMillis();
@@ -168,7 +168,9 @@ public final class PChart extends PAddOnComposite<PElement> {
         args[6] = builder.sparkline;
         args[7] = builder.minSpan;
         args[8] = builder.steps;
-        System.arraycopy(builder.names, 0, args, 9, builder.names.length);
+        args[9] = builder.bandLow;
+        args[10] = builder.bandHigh;
+        System.arraycopy(builder.names, 0, args, 11, builder.names.length);
         return args;
     }
 
@@ -185,6 +187,8 @@ public final class PChart extends PAddOnComposite<PElement> {
         private boolean sparkline;
         private double minSpan;
         private boolean steps;
+        private int bandLow = -1;
+        private int bandHigh = -1;
 
         private Builder(final Type type, final String[] names) {
             this.type = Objects.requireNonNull(type, "type");
@@ -262,6 +266,23 @@ public final class PChart extends PAddOnComposite<PElement> {
          */
         public Builder steps() {
             this.steps = true;
+            return this;
+        }
+
+        /**
+         * Draws two series as the ground between them, faint in the low one's colour, in place of two lines: a bid and
+         * an ask around their mid. They keep their values in the tooltip and the table; a sparkline writes no last value
+         * for them. A line or an area; bars ignore it.
+         *
+         * @param low the index of the series at the band's low edge
+         * @param high the index of the series at its high edge
+         */
+        public Builder band(final int low, final int high) {
+            Objects.checkIndex(low, names.length);
+            Objects.checkIndex(high, names.length);
+            if (low == high) throw new IllegalArgumentException("A band needs two series: " + low);
+            this.bandLow = low;
+            this.bandHigh = high;
             return this;
         }
 

@@ -95,6 +95,8 @@ class Chart implements AddOn {
     private readonly minSpan: number;
     /** Each value held until the next, then a step to it. */
     private readonly steps: boolean;
+    /** Two series drawn as the ground between them, low then high, not as lines; null for none. */
+    private readonly band: readonly [number, number] | null;
     private readonly names: string[];
     private readonly store: Store;
     private readonly rows: Rows;
@@ -124,7 +126,7 @@ class Chart implements AddOn {
     private a11yTimer: ReturnType<typeof setTimeout> | undefined;
 
     constructor(host: HTMLElement, args: unknown[]) {
-        const [kind, decimals, windowMs, maxPoints, title, tableLength, sparkline, minSpan, steps, ...names] = args;
+        const [kind, decimals, windowMs, maxPoints, title, tableLength, sparkline, minSpan, steps, bandLow, bandHigh, ...names] = args;
         this.kind = kind as Kind;
         this.decimals = decimals as number;
         this.windowMs = windowMs as number;
@@ -135,6 +137,9 @@ class Chart implements AddOn {
         this.minSpan = Number(minSpan) || 0;
         this.steps = steps === true;
         this.names = names.map(String);
+        const low = Number(bandLow);
+        const high = Number(bandHigh);
+        this.band = low >= 0 && high >= 0 && low < this.names.length && high < this.names.length && low !== high ? [low, high] : null;
         this.store = new Store(this.names.length);
         this.rows = new Rows(this.names.length, this.decimals);
         this.row = new Float64Array(this.names.length);
@@ -387,7 +392,7 @@ class Chart implements AddOn {
             g.strokeStyle = palette.border;
             g.lineWidth = 1;
             g.setLineDash([2, 3]);
-            this.names.forEach((_, s) => {
+            this.lines().forEach(s => {
                 const py = Math.round(y(store.columns[s]![last]!)) + 0.5;
                 g.beginPath();
                 g.moveTo(left, py);
@@ -402,7 +407,7 @@ class Chart implements AddOn {
         g.textBaseline = 'middle';
         const half = pillHeight / 2;
         if (this.kind !== 'bar') this.drawRange(g, y, left, right, bottom, half);
-        this.names.forEach((_, s) => {
+        (this.kind === 'bar' ? this.names.map((_, s) => s) : this.lines()).forEach(s => {
             // a series with no value yet is NaN: the canvas draws nothing at a NaN position, dot or pill
             const py = y(store.columns[s]![last]!);
             const color = this.color(s);
@@ -430,8 +435,9 @@ class Chart implements AddOn {
                       half: number): void {
         const { store, palette } = this;
         const last = store.end - 1;
-        const [low, high] = extent(store.columns, store.start, store.end);
-        const pills = this.names.map((_, s) => y(store.columns[s]![last]!)).filter(v => !Number.isNaN(v));
+        const lines = this.lines();
+        const [low, high] = extent(lines.map(s => store.columns[s]!), store.start, store.end); // the band's edges aside
+        const pills = lines.map(s => y(store.columns[s]![last]!)).filter(v => !Number.isNaN(v));
         g.save();
         g.globalAlpha = 0.6;
         g.fillStyle = palette.text;
@@ -447,13 +453,65 @@ class Chart implements AddOn {
         g.restore();
     }
 
+    /** The series drawn as lines: every one but a band's two. */
+    private lines(): number[] {
+        const band = this.band;
+        return this.names.map((_, s) => s).filter(s => band === null || (s !== band[0] && s !== band[1]));
+    }
+
+    /**
+     * The ground between a band's two series, in the low one's colour, faint: forward along the high edge, back along
+     * the low one, held and stepped as the lines are; a point where either has no value ends a run.
+     */
+    private drawBand(g: CanvasRenderingContext2D, x: (t: number) => number, y: (v: number) => number): void {
+        const { store } = this;
+        const [lowS, highS] = this.band!;
+        const lows = store.columns[lowS]!;
+        const highs = store.columns[highS]!;
+        const path = new Path2D();
+        let run: { x: number; lo: number; hi: number }[] = [];
+        const close = (): void => {
+            const n = run.length;
+            if (n > 0) {
+                path.moveTo(run[0]!.x, run[0]!.hi);
+                for (let i = 1; i < n; i++) { // forward along the high edge
+                    if (this.steps) path.lineTo(run[i]!.x, run[i - 1]!.hi);
+                    path.lineTo(run[i]!.x, run[i]!.hi);
+                }
+                path.lineTo(run[n - 1]!.x, run[n - 1]!.lo);
+                for (let i = n - 2; i >= 0; i--) { // back along the low edge
+                    if (this.steps) path.lineTo(run[i + 1]!.x, run[i]!.lo);
+                    path.lineTo(run[i]!.x, run[i]!.lo);
+                }
+                path.closePath();
+            }
+            run = [];
+        };
+        for (let i = store.start; i < store.end; i++) {
+            const lo = lows[i]!;
+            const hi = highs[i]!;
+            if (Number.isNaN(lo) || Number.isNaN(hi)) {
+                close();
+                continue;
+            }
+            run.push({ x: x(store.times[i]!), lo: y(lo), hi: y(hi) });
+        }
+        close();
+        g.save();
+        g.globalAlpha = this.sparkline ? 0.2 : 0.24;
+        g.fillStyle = this.color(lowS);
+        g.fill(path);
+        g.restore();
+    }
+
     private drawLines(g: CanvasRenderingContext2D, x: (t: number) => number, y: (v: number) => number, top: number,
                       bottom: number): void {
         const { store } = this;
         const area = this.kind === 'area';
         g.lineWidth = 1.5;
         g.lineJoin = 'round';
-        this.names.forEach((_, s) => {
+        if (this.band !== null) this.drawBand(g, x, y);
+        this.lines().forEach(s => {
             const line = new Path2D();
             const fill = area ? new Path2D() : null;
             const column = store.columns[s]!;

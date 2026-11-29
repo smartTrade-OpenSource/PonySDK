@@ -61,7 +61,7 @@ public class PChartTest extends PSuite {
 
         assertEquals(List.of(WidgetType.ADDON_COMPOSITE.getValue()), writer.valuesOf(ServerToClientModel.WIDGET_TYPE));
         assertEquals(List.of("com.ponysdk.core.ui.chart.PChart"), writer.valuesOf(ServerToClientModel.FACTORY));
-        assertArrayEquals(new Object[] { "line", 5, 60_000L, 1000, "Prices", 10, false, 0.0, false, "EURUSD", "GBPUSD" },
+        assertArrayEquals(new Object[] { "line", 5, 60_000L, 1000, "Prices", 10, false, 0.0, false, -1, -1, "EURUSD", "GBPUSD" },
             (Object[]) writer.valuesOf(ServerToClientModel.PADDON_CREATION_ARGS).get(0));
         assertEquals(0, writer.count(ServerToClientModel.PADDON_CREATION), "no JSON");
         assertNotNull(chart.asWidget());
@@ -72,7 +72,7 @@ public class PChartTest extends PSuite {
         final PChart chart = PChart.builder(PChart.Type.BAR, "Volume").build();
         chart.attach(PWindow.getMain());
 
-        assertArrayEquals(new Object[] { "bar", 2, 0L, 3600, "Chart", 0, false, 0.0, false, "Volume" },
+        assertArrayEquals(new Object[] { "bar", 2, 0L, 3600, "Chart", 0, false, 0.0, false, -1, -1, "Volume" },
             (Object[]) writer.valuesOf(ServerToClientModel.PADDON_CREATION_ARGS).get(0));
     }
 
@@ -80,8 +80,19 @@ public class PChartTest extends PSuite {
     public void aSparklineSaysSoInItsCreationArguments() {
         PChart.builder(PChart.Type.AREA, "Mid").decimals(5).sparkline().minSpan(0.0002).steps().build().attach(PWindow.getMain());
 
-        assertArrayEquals(new Object[] { "area", 5, 0L, 3600, "Chart", 0, true, 0.0002, true, "Mid" },
+        assertArrayEquals(new Object[] { "area", 5, 0L, 3600, "Chart", 0, true, 0.0002, true, -1, -1, "Mid" },
             (Object[]) writer.valuesOf(ServerToClientModel.PADDON_CREATION_ARGS).get(0));
+    }
+
+    @Test
+    public void aBandNamesItsTwoSeriesInTheCreationArguments() {
+        PChart.builder(PChart.Type.AREA, "Mid", "Bid", "Ask").decimals(5).sparkline().band(1, 2).build().attach(PWindow.getMain());
+
+        assertArrayEquals(new Object[] { "area", 5, 0L, 3600, "Chart", 0, true, 0.0, false, 1, 2, "Mid", "Bid", "Ask" },
+            (Object[]) writer.valuesOf(ServerToClientModel.PADDON_CREATION_ARGS).get(0));
+        final PChart.Builder builder = PChart.builder(PChart.Type.LINE, "A", "B");
+        assertThrows(IndexOutOfBoundsException.class, () -> builder.band(0, 2), "a series the chart lacks");
+        assertThrows(IllegalArgumentException.class, () -> builder.band(1, 1), "one series is no band");
     }
 
     @Test
@@ -91,7 +102,7 @@ public class PChartTest extends PSuite {
         names[0] = "changed";
         builder.build().attach(PWindow.getMain());
 
-        assertArrayEquals(new Object[] { "line", 2, 0L, 3600, "Chart", 0, false, 0.0, false, "A", "B" },
+        assertArrayEquals(new Object[] { "line", 2, 0L, 3600, "Chart", 0, false, 0.0, false, -1, -1, "A", "B" },
             (Object[]) writer.valuesOf(ServerToClientModel.PADDON_CREATION_ARGS).get(0));
     }
 
