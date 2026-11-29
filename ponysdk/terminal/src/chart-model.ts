@@ -265,6 +265,15 @@ export function meanGap(times: Float64Array, from: number, to: number, fallback:
     return to - from < 2 ? fallback : (times[to - 1]! - times[from]!) / (to - from - 1);
 }
 
+/** A window's length as a sparkline writes it: 45s, 1m, 1m30s, 2h. */
+export function spanText(ms: number): string {
+    const seconds = Math.round(ms / 1000);
+    if (seconds < 60) return `${seconds}s`;
+    if (seconds < 3600) return seconds % 60 === 0 ? `${seconds / 60}m` : `${Math.floor(seconds / 60)}m${seconds % 60}s`;
+    const minutes = Math.round(seconds / 60);
+    return minutes % 60 === 0 ? `${minutes / 60}h` : `${Math.floor(minutes / 60)}h${minutes % 60}m`;
+}
+
 /** A value with the series' decimals; a dash for no value. */
 export function fixed(value: number, decimals: number): string {
     return Number.isNaN(value) ? '–' : group(value.toFixed(decimals));

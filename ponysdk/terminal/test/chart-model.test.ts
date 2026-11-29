@@ -7,7 +7,7 @@ import { test } from 'node:test';
 
 import {
     extent, fixed, formatTime, formatValue, group, linear, nearest, niceStep, Rows, meanGap, Store, summary, tableRows,
-    spacedValueTicks, timeDomain, timeTicks, valueDomain, valueTicks,
+    spacedValueTicks, spanText, timeDomain, timeTicks, valueDomain, valueTicks,
 } from '../src/chart-model.ts';
 
 // What the chart computes (src/chart-model.ts, docs/decisions/0026-chart.md): the scales, the ticks, the points kept
@@ -203,4 +203,12 @@ test('what a screen reader gets: the last values and the last rows, newest first
     assert.equal(fixed(999.5, 1), '999.5');
     assert.equal(formatValue(12500, 500, 2), '12,500');
     assert.equal(group('1.08751'), '1.08751', 'nothing to group');
+});
+
+test('a sparkline writes its window in seconds, minutes or hours, whole units bare', () => {
+    assert.equal(spanText(45_000), '45s');
+    assert.equal(spanText(60_000), '1m');
+    assert.equal(spanText(90_000), '1m30s');
+    assert.equal(spanText(3_600_000), '1h');
+    assert.equal(spanText(5_400_000), '1h30m');
 });

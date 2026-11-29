@@ -53,9 +53,11 @@ properties; the strict policy of ADR-0015.
 7. **Accessible.** The plot is `role="img"`; its `aria-label` is the title, the last value of each series and the time,
    rewritten at most once a second. `dataTable(n)` adds a table of the last n rows, newest first, in a clipped wrapper
    (a table that is not clipped by a wrapper keeps its width). The legend is text with the last values; a space
-   separates a name from its value. `sparkline()` draws no axis and no legend: the data takes the whole box but an eighth of it above and below, each
+   separates a name from its value. `sparkline()` draws no axis and no legend: the data takes the whole box but an eighth of it above and below (a label's line at most), each
    series' last value is a dashed hairline across the box under the data, and that value is written in a pill of the
-   series' colour at the end of its line, a dot on its point (in `--pony-surface`); the tooltip stays. Its area is
+   series' colour at the end of its line, a dot on its point (in `--pony-surface`); the tooltip stays. The window's high
+   and low are written faint beside the data at their height, where no pill covers them, and the window's length at the
+   bottom left (`1m`): without them a small move and a large one fill the box alike. Its area is
    lighter than a full chart's, a ground under the line. It is for a
    chart a few lines high beside the figure it follows. `minSpan(span)` keeps the value axis at least that wide,
    centred on the data: a series that moves less stays near the middle instead of filling the box with its noise.

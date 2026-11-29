@@ -9,7 +9,7 @@
 
 import {
     extent, fixed, formatTime, formatValue, linear, nearest, Rows, meanGap, Store, summary, tableRows, timeDomain,
-    spacedValueTicks, timeTicks, valueDomain,
+    spacedValueTicks, spanText, timeTicks, valueDomain,
 } from './chart-model.ts';
 import type { AddOn } from './runtime/object.ts';
 
@@ -371,9 +371,10 @@ class Chart implements AddOn {
         const bottom = this.height - 4;
         const left = 1;
         const right = this.width - pillWidth - 8;
-        // the data keeps an eighth of the box clear above and below: a line at its top or its bottom does not touch
-        // what is around the chart; the area still goes down to the bottom
-        const inset = Math.round((bottom - top) / 8);
+        // the data keeps an eighth of the box clear above and below, a label's line at most: a line at its top or its
+        // bottom does not touch what is around the chart, and a tall box leaves no empty band; the area still goes down
+        // to the bottom
+        const inset = Math.round(Math.min((bottom - top) / 8, palette.line));
         const x = linear(time0, time1, left, right);
         const y = linear(value0, value1, bottom - inset, top + inset);
         g.save();
@@ -400,6 +401,7 @@ class Chart implements AddOn {
         g.textAlign = 'left';
         g.textBaseline = 'middle';
         const half = pillHeight / 2;
+        if (this.kind !== 'bar') this.drawRange(g, y, left, right, bottom, half);
         this.names.forEach((_, s) => {
             // a series with no value yet is NaN: the canvas draws nothing at a NaN position, dot or pill
             const py = y(store.columns[s]![last]!);
@@ -417,6 +419,32 @@ class Chart implements AddOn {
             g.fillText(labels[s]!, right + 10, cy);
         });
         return { left, right, top, bottom, x, y, time: linear(left, right, time0, time1) };
+    }
+
+    /**
+     * What a sparkline spans, faint: the window's high and low written beside the data at their height, where no last
+     * value's pill covers them, and the window's length at the bottom left. Without them a minute that moved a tenth
+     * of a pip and one that moved two fill the box alike.
+     */
+    private drawRange(g: CanvasRenderingContext2D, y: (v: number) => number, left: number, right: number, bottom: number,
+                      half: number): void {
+        const { store, palette } = this;
+        const last = store.end - 1;
+        const [low, high] = extent(store.columns, store.start, store.end);
+        const pills = this.names.map((_, s) => y(store.columns[s]![last]!)).filter(v => !Number.isNaN(v));
+        g.save();
+        g.globalAlpha = 0.6;
+        g.fillStyle = palette.text;
+        if (high > low) {
+            for (const v of [high, low]) {
+                const py = Math.min(Math.max(y(v), half), this.height - half);
+                if (pills.some(p => Math.abs(p - py) < palette.line)) continue;
+                g.fillText(fixed(v, this.decimals), right + 10, py);
+            }
+        }
+        g.textBaseline = 'bottom';
+        g.fillText(spanText(this.windowMs), left + 2, bottom);
+        g.restore();
     }
 
     private drawLines(g: CanvasRenderingContext2D, x: (t: number) => number, y: (v: number) => number, top: number,
@@ -471,7 +499,7 @@ class Chart implements AddOn {
                 const fade = g.createLinearGradient(0, top, 0, bottom);
                 fade.addColorStop(0, color);
                 fade.addColorStop(1, 'transparent');
-                g.globalAlpha = this.sparkline ? 0.16 : 0.28; // a sparkline's area is a ground, not a figure
+                g.globalAlpha = this.sparkline ? 0.22 : 0.28; // a sparkline's area is a ground, not a figure
                 g.fillStyle = fade;
                 g.fill(fill);
                 g.globalAlpha = 1;
