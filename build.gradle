@@ -2,7 +2,7 @@ subprojects {
     apply plugin: 'java'
     apply plugin: 'maven-publish'
 
-    // Server/build target: latest Java LTS (25).
+    // Build JDK: latest Java LTS (25). The class files target Java 21 (see options.release below).
     java {
         toolchain {
             languageVersion = JavaLanguageVersion.of(25)
@@ -14,6 +14,9 @@ subprojects {
     // literals on a Windows workstation and on the Linux CI runner.
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
+        // The classes run on Java 21 consumers: compile against the Java 21 API and class format,
+        // whatever the toolchain building them.
+        options.release = 21
     }
 
     repositories {
