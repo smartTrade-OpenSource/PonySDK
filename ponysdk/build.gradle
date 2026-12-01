@@ -24,7 +24,7 @@ ext {
 
 def versionSuffix = project.hasProperty('BUILD_RELEASE') ? "" : "-SNAPSHOT"
 group = 'com.ponysdk'
-version = '2.10.4' + versionSuffix
+version = '2.10.5' + versionSuffix
 
 publishing {
     publications {
