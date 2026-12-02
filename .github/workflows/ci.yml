@@ -57,13 +57,16 @@ jobs:
           ./gradlew :sample:processResources :sample:runFlexLayoutDemo &
           echo $! > server.pid
           echo "Waiting for server..."
-          for i in $(seq 1 60); do
+          # A new Gradle version is downloaded and compiled first: up to 5 minutes, then the job fails here, not in the tests
+          for i in $(seq 1 150); do
             if curl -s http://localhost:8081/sample/ > /dev/null 2>&1; then
-              echo "Server ready"
-              break
+              echo "Server ready after $((i * 2)) s"
+              exit 0
             fi
             sleep 2
           done
+          echo "Server not ready after 300 s"
+          exit 1
 
       - name: E2E Tests (Playwright)
         working-directory: sample
