@@ -9,7 +9,7 @@
 
 import {
     extent, fixed, formatTime, formatValue, linear, nearest, Rows, meanGap, Store, summary, tableRows, timeDomain,
-    spacedValueTicks, timeTicks, valueDomain,
+    spacedValueTicks, spanText, timeTicks, valueDomain,
 } from './chart-model.ts';
 import type { AddOn } from './runtime/object.ts';
 
@@ -42,6 +42,8 @@ let sheet: CSSStyleSheet | undefined;
 interface Palette {
     text: string;
     border: string;
+    /** What the chart is drawn on: a sparkline's last value is written in it, on its series' colour. */
+    surface: string;
     font: string;
     /** The labels' line, in pixels: two value labels are never closer. */
     line: number;
@@ -54,6 +56,7 @@ function readPalette(host: HTMLElement): Palette {
     return {
         text: get('--pony-text', style.color),
         border: get('--pony-border', 'rgba(128,128,128,.35)'),
+        surface: get('--pony-surface', 'Canvas'),
         font: `${style.fontSize} ${style.fontFamily}`,
         line: Math.ceil((parseFloat(style.fontSize) || 12) * 1.4),
         series: COLORS.map((color, i) => get(`--pony-chart-${i + 1}`, color)),
@@ -90,6 +93,10 @@ class Chart implements AddOn {
     private readonly sparkline: boolean;
     /** The least the value axis spans, 0 for none. */
     private readonly minSpan: number;
+    /** Each value held until the next, then a step to it. */
+    private readonly steps: boolean;
+    /** Two series drawn as the ground between them, low then high, not as lines; null for none. */
+    private readonly band: readonly [number, number] | null;
     private readonly names: string[];
     private readonly store: Store;
     private readonly rows: Rows;
@@ -119,7 +126,7 @@ class Chart implements AddOn {
     private a11yTimer: ReturnType<typeof setTimeout> | undefined;
 
     constructor(host: HTMLElement, args: unknown[]) {
-        const [kind, decimals, windowMs, maxPoints, title, tableLength, sparkline, minSpan, ...names] = args;
+        const [kind, decimals, windowMs, maxPoints, title, tableLength, sparkline, minSpan, steps, bandLow, bandHigh, ...names] = args;
         this.kind = kind as Kind;
         this.decimals = decimals as number;
         this.windowMs = windowMs as number;
@@ -128,7 +135,11 @@ class Chart implements AddOn {
         this.tableLength = tableLength as number;
         this.sparkline = sparkline === true;
         this.minSpan = Number(minSpan) || 0;
+        this.steps = steps === true;
         this.names = names.map(String);
+        const low = Number(bandLow);
+        const high = Number(bandHigh);
+        this.band = low >= 0 && high >= 0 && low < this.names.length && high < this.names.length && low !== high ? [low, high] : null;
         this.store = new Store(this.names.length);
         this.rows = new Rows(this.names.length, this.decimals);
         this.row = new Float64Array(this.names.length);
@@ -355,36 +366,142 @@ class Chart implements AddOn {
     /** The data over the whole box, no axis; each series' last value at its end, in its colour, a dot on its point. */
     private drawSparkline(g: CanvasRenderingContext2D, time0: number, time1: number, value0: number, value1: number,
                           gap: number): Geometry {
-        const { store } = this;
+        const { store, palette } = this;
         const last = store.end - 1;
         const labels = this.names.map((_, s) => fixed(store.columns[s]![last]!, this.decimals));
+        // each last value in a pill on its series' colour, a line high and its text 4px from its ends
+        const pillHeight = palette.line;
+        const pillWidth = Math.ceil(Math.max(0, ...labels.map(l => g.measureText(l).width))) + 8;
         const top = 4;
         const bottom = this.height - 4;
         const left = 1;
-        const right = this.width - Math.ceil(Math.max(0, ...labels.map(l => g.measureText(l).width))) - 10;
+        const right = this.width - pillWidth - 8;
+        // the data keeps an eighth of the box clear above and below, a label's line at most: a line at its top or its
+        // bottom does not touch what is around the chart, and a tall box leaves no empty band; the area still goes down
+        // to the bottom
+        const inset = Math.round(Math.min((bottom - top) / 8, palette.line));
         const x = linear(time0, time1, left, right);
-        const y = linear(value0, value1, bottom, top);
+        const y = linear(value0, value1, bottom - inset, top + inset);
         g.save();
         g.beginPath();
         g.rect(left, top, right - left, bottom - top + 1);
         g.clip();
         if (this.kind === 'bar') this.drawBars(g, x, y, gap);
-        else this.drawLines(g, x, y, top, bottom);
+        else {
+            // the last value across the box, faint and dashed, under the data: where the line ends against where it was
+            g.strokeStyle = palette.border;
+            g.lineWidth = 1;
+            g.setLineDash([2, 3]);
+            this.lines().forEach(s => {
+                const py = Math.round(y(store.columns[s]![last]!)) + 0.5;
+                g.beginPath();
+                g.moveTo(left, py);
+                g.lineTo(right, py);
+                g.stroke();
+            });
+            g.setLineDash([]);
+            this.drawLines(g, x, y, top, bottom);
+        }
         g.restore();
         g.textAlign = 'left';
         g.textBaseline = 'middle';
-        const lineHalf = this.palette.line / 2;
-        this.names.forEach((_, s) => {
-            // a series with no value yet is NaN: the canvas draws nothing at a NaN position, dot or label
+        const half = pillHeight / 2;
+        if (this.kind !== 'bar') this.drawRange(g, y, left, right, bottom, half);
+        (this.kind === 'bar' ? this.names.map((_, s) => s) : this.lines()).forEach(s => {
+            // a series with no value yet is NaN: the canvas draws nothing at a NaN position, dot or pill
             const py = y(store.columns[s]![last]!);
-            g.fillStyle = this.color(s);
+            const color = this.color(s);
+            g.fillStyle = color;
             g.beginPath();
             g.arc(x(store.times[last]!), py, 2.5, 0, 2 * Math.PI);
             g.fill();
             // kept whole inside the box when the last value is at its top or its bottom
-            g.fillText(labels[s]!, right + 6, Math.min(Math.max(py, lineHalf), this.height - lineHalf));
+            const cy = Math.min(Math.max(py, half), this.height - half);
+            g.beginPath();
+            g.roundRect(right + 6, cy - half, pillWidth, pillHeight, 3);
+            g.fill();
+            g.fillStyle = palette.surface;
+            g.fillText(labels[s]!, right + 10, cy);
         });
         return { left, right, top, bottom, x, y, time: linear(left, right, time0, time1) };
+    }
+
+    /**
+     * What a sparkline spans, faint: the window's high and low written beside the data at their height, where no last
+     * value's pill covers them, and the window's length at the bottom left. Without them a minute that moved a tenth
+     * of a pip and one that moved two fill the box alike.
+     */
+    private drawRange(g: CanvasRenderingContext2D, y: (v: number) => number, left: number, right: number, bottom: number,
+                      half: number): void {
+        const { store, palette } = this;
+        const last = store.end - 1;
+        const lines = this.lines();
+        const [low, high] = extent(lines.map(s => store.columns[s]!), store.start, store.end); // the band's edges aside
+        const pills = lines.map(s => y(store.columns[s]![last]!)).filter(v => !Number.isNaN(v));
+        g.save();
+        g.globalAlpha = 0.6;
+        g.fillStyle = palette.text;
+        if (high > low) {
+            for (const v of [high, low]) {
+                const py = Math.min(Math.max(y(v), half), this.height - half);
+                if (pills.some(p => Math.abs(p - py) < palette.line)) continue;
+                g.fillText(fixed(v, this.decimals), right + 10, py);
+            }
+        }
+        g.textBaseline = 'bottom';
+        g.fillText(spanText(this.windowMs), left + 2, bottom);
+        g.restore();
+    }
+
+    /** The series drawn as lines: every one but a band's two. */
+    private lines(): number[] {
+        const band = this.band;
+        return this.names.map((_, s) => s).filter(s => band === null || (s !== band[0] && s !== band[1]));
+    }
+
+    /**
+     * The ground between a band's two series, in the low one's colour, faint: forward along the high edge, back along
+     * the low one, held and stepped as the lines are; a point where either has no value ends a run.
+     */
+    private drawBand(g: CanvasRenderingContext2D, x: (t: number) => number, y: (v: number) => number): void {
+        const { store } = this;
+        const [lowS, highS] = this.band!;
+        const lows = store.columns[lowS]!;
+        const highs = store.columns[highS]!;
+        const path = new Path2D();
+        let run: { x: number; lo: number; hi: number }[] = [];
+        const close = (): void => {
+            const n = run.length;
+            if (n > 0) {
+                path.moveTo(run[0]!.x, run[0]!.hi);
+                for (let i = 1; i < n; i++) { // forward along the high edge
+                    if (this.steps) path.lineTo(run[i]!.x, run[i - 1]!.hi);
+                    path.lineTo(run[i]!.x, run[i]!.hi);
+                }
+                path.lineTo(run[n - 1]!.x, run[n - 1]!.lo);
+                for (let i = n - 2; i >= 0; i--) { // back along the low edge
+                    if (this.steps) path.lineTo(run[i + 1]!.x, run[i]!.lo);
+                    path.lineTo(run[i]!.x, run[i]!.lo);
+                }
+                path.closePath();
+            }
+            run = [];
+        };
+        for (let i = store.start; i < store.end; i++) {
+            const lo = lows[i]!;
+            const hi = highs[i]!;
+            if (Number.isNaN(lo) || Number.isNaN(hi)) {
+                close();
+                continue;
+            }
+            run.push({ x: x(store.times[i]!), lo: y(lo), hi: y(hi) });
+        }
+        close();
+        g.save();
+        g.globalAlpha = this.sparkline ? 0.2 : 0.24;
+        g.fillStyle = this.color(lowS);
+        g.fill(path);
+        g.restore();
     }
 
     private drawLines(g: CanvasRenderingContext2D, x: (t: number) => number, y: (v: number) => number, top: number,
@@ -393,13 +510,15 @@ class Chart implements AddOn {
         const area = this.kind === 'area';
         g.lineWidth = 1.5;
         g.lineJoin = 'round';
-        this.names.forEach((_, s) => {
+        if (this.band !== null) this.drawBand(g, x, y);
+        this.lines().forEach(s => {
             const line = new Path2D();
             const fill = area ? new Path2D() : null;
             const column = store.columns[s]!;
             let open = false;
             let runStart = 0;
             let runEnd = 0;
+            let held = 0; // the value's height until the next point, for steps
             const close = (): void => {
                 if (fill !== null && open) {
                     fill.lineTo(runEnd, bottom);
@@ -417,6 +536,10 @@ class Chart implements AddOn {
                 const px = x(store.times[i]!);
                 const py = y(v);
                 if (open) {
+                    if (this.steps) {
+                        line.lineTo(px, held);
+                        fill?.lineTo(px, held);
+                    }
                     line.lineTo(px, py);
                     fill?.lineTo(px, py);
                 } else {
@@ -426,6 +549,7 @@ class Chart implements AddOn {
                     open = true;
                 }
                 runEnd = px;
+                held = py;
             }
             close();
             const color = this.color(s);
@@ -433,7 +557,7 @@ class Chart implements AddOn {
                 const fade = g.createLinearGradient(0, top, 0, bottom);
                 fade.addColorStop(0, color);
                 fade.addColorStop(1, 'transparent');
-                g.globalAlpha = 0.28;
+                g.globalAlpha = this.sparkline ? 0.22 : 0.28; // a sparkline's area is a ground, not a figure
                 g.fillStyle = fade;
                 g.fill(fill);
                 g.globalAlpha = 1;
