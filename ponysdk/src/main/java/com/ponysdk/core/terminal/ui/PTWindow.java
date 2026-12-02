@@ -84,7 +84,7 @@ public class PTWindow extends PTAbstractWindow implements PostMessageHandler {
             window = Browser.getWindow().open(url, name, features);
             // Window can be null if browser doesn't allow popup
             if (window != null) {
-                window.setOnunload(event -> onClose());
+                window.addEventListener("pagehide", event -> onClose(), false); // Chrome stops firing unload
             } else {
                 log.log(Level.WARNING, "Can't open PTWindow #" + objectID + ". Check the browser's settings");
 
