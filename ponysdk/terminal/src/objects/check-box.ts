@@ -32,8 +32,9 @@ export class CheckBox extends FocusWidget {
         this.listen('change', () => this.sendValue(), input);
     }
 
+    /** Read from the label, not from the field: FocusWidget's constructor asks for it before this.input is assigned. */
     override get focusTarget(): HTMLElement {
-        return this.input;
+        return this.element.querySelector('input') as HTMLInputElement;
     }
 
     override update(reader: Reader): boolean {
