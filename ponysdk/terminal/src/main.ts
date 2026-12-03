@@ -5,6 +5,8 @@
 // The TypeScript terminal (docs/decisions/0002-javascript-terminal.md).
 import { ClientToServerModel as C } from '#model';
 import { log } from './runtime/log.ts';
+import * as core from './core-api.ts';
+import { claim } from './single-instance.ts';
 import { Terminal } from './terminal.ts';
 
 /**
@@ -19,7 +21,10 @@ function applicationPage(): boolean {
 
 // A host page of <pony-app> elements (docs/decisions/0008-embedded-application.md) loads the element at once; the
 // application's page with the modules loaded on demand (loadAll)
-if (!applicationPage()) {
+// A second instance of this file (another URL) neither starts nor defines anything: the first owns the page
+if (!claim(import.meta.url, { ...core, mountPonyApp })) {
+    log.info('The terminal is already started in this page');
+} else if (!applicationPage()) {
     import('./pony-app.ts').then(m => m.definePonyApp(), e => log.error('<pony-app> did not load', e));
 } else {
     const terminal = new Terminal();
