@@ -34,44 +34,49 @@ public abstract class PTAbstractWindow extends AbstractPTObject {
 
     protected Window window;
 
+    /**
+     * A window the browser closed before the server heard of it gets the instructions sent meanwhile: they are read
+     * and ignored.
+     */
     @Override
     public boolean update(final ReaderBuffer buffer, final BinaryModel binaryModel) {
         final ServerToClientModel model = binaryModel.getModel();
         if (ServerToClientModel.PRINT == model) {
-            window.print();
+            if (window != null) window.print();
             return true;
         } else if (ServerToClientModel.RELOAD == model) {
-            window.getLocation().reload();
+            if (window != null) window.getLocation().reload();
             return true;
         } else if (ServerToClientModel.WINDOW_LOCATION_REPLACE == model) {
-            window.getLocation().replace(binaryModel.getStringValue());
+            if (window != null) window.getLocation().replace(binaryModel.getStringValue());
             return true;
         } else if (ServerToClientModel.RESIZE_BY_X == model) {
             final float x = (float) binaryModel.getDoubleValue();
             final float y = (float) buffer.readBinaryModel().getDoubleValue();
-            window.resizeBy(x, y);
+            if (window != null) window.resizeBy(x, y);
             return true;
         } else if (ServerToClientModel.RESIZE_TO_WIDTH == model) {
             final int width = binaryModel.getIntValue();
             final int height = buffer.readBinaryModel().getIntValue();
-            window.resizeTo(width, height);
+            if (window != null) window.resizeTo(width, height);
             return true;
         } else if (ServerToClientModel.MOVE_BY_X == model) {
             final float x = (float) binaryModel.getDoubleValue();
             final float y = (float) buffer.readBinaryModel().getDoubleValue();
-            window.moveBy(x, y);
+            if (window != null) window.moveBy(x, y);
             return true;
         } else if (ServerToClientModel.MOVE_TO_X == model) {
             final float x = (float) binaryModel.getDoubleValue();
             final float y = (float) buffer.readBinaryModel().getDoubleValue();
-            window.moveTo(x, y);
+            if (window != null) window.moveTo(x, y);
             return true;
         } else if (ServerToClientModel.FOCUS == model) {
+            if (window == null) return true;
             if (binaryModel.getBooleanValue()) window.focus();
             else window.blur();
             return true;
         } else if (ServerToClientModel.WINDOW_TITLE == model) {
-            setTitle(binaryModel.getStringValue(), window);
+            if (window != null) setTitle(binaryModel.getStringValue(), window);
             return true;
         } else {
             return super.update(buffer, binaryModel);
