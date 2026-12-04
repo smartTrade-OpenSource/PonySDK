@@ -148,9 +148,10 @@ public final class MovedState {
         for (final Map.Entry<String, Object> entry : values.entrySet()) {
             size += textSize(entry.getKey()) + 1;
             size += switch (entry.getValue()) {
-                case Boolean _ -> 1;
-                case Integer _ -> 4;
-                case Long _, Double _ -> 8;
+                case final Boolean b -> 1;
+                case final Integer i -> 4;
+                case final Long l -> 8;
+                case final Double d -> 8;
                 case final String s -> textSize(s);
                 default -> 4 + ((byte[]) entry.getValue()).length;
             };

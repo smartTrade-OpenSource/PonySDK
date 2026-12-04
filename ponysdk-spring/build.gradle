@@ -4,7 +4,9 @@ plugins {
 
 def versionSuffix = project.hasProperty('BUILD_RELEASE') ? "" : "-SNAPSHOT"
 group = 'com.ponysdk'
-version = '3.0.0' + versionSuffix
+// Optional qualifier, e.g. -PVERSION_QUALIFIER=ST.1 -> 3.0.0-ST.1-SNAPSHOT (same as :ponysdk)
+def versionQualifier = project.hasProperty('VERSION_QUALIFIER') ? "-${project.property('VERSION_QUALIFIER')}" : ""
+version = '3.0.0' + versionQualifier + versionSuffix
 
 publishing {
     publications {
