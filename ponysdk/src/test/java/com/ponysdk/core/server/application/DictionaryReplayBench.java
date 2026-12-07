@@ -52,7 +52,7 @@ import com.ponysdk.core.util.StringIntMap;
  * A second scenario learns the shared pre-seed on a first day ({@link SharedDictionaryProvider}) and replays a second
  * day with and without it.
  *
- * <pre>./gradlew :ponysdk:dictionaryBench [-Pbench.args="[events per phase] [seed]"]</pre>
+ * <pre>./gradlew :ponysdk:dictionaryBench [-Pbench.args="[events per phase] [seed] [explore]"]</pre>
  */
 public final class DictionaryReplayBench {
 
@@ -263,40 +263,86 @@ public final class DictionaryReplayBench {
         }
     }
 
+    /** How a candidate is compared with its victim once the dictionary is full. */
+    enum Admit {
+        /** Always replace the victim (the candidate already passed the second-use doorkeeper). */
+        ALWAYS,
+        /** Expected byte gain of the candidate against the expected loss of the victim, bytes before compression. */
+        GAIN,
+        /** TinyLFU: replace only if the candidate's estimated frequency beats the victim's, both read in the sketch. */
+        TINYLFU
+    }
+
     /**
-     * Prototype: counters aged continuously, admission by expected byte gain. Constant work per decision: one hash,
-     * two sketch cells, one aging step, and on a full miss a bounded number of sampled candidates. No allocation once warm.
+     * Online prototype, allocation-free once warm. Every decision costs one hash, two sketch cells, at most one aging
+     * step and, on a full miss, {@code samples} candidates for the victim.
+     * <ul>
+     * <li>{@code samples}: entries examined for the victim, from a rotating cursor ({@link #CAPACITY}: full LFU scan
+     * as in V3);</li>
+     * <li>{@code agingPeriod}: decisions between two aging steps of the scores (one score halved), 0 for none;</li>
+     * <li>{@code sketchPeriod}: the same for the frequency sketch (one cell halved), 0 for none;</li>
+     * <li>{@code adaptive}: the scores' period is learnt: halved when the reference rate of the last 4096 decisions drops by
+     * more than 3 points, doubled (up to 64) when it does not drop;</li>
+     * <li>{@code minUses}: estimated uses before admission (2 = V3's admission on second use).</li>
+     * </ul>
      */
-    static final class AgingGain implements Policy {
+    static final class Online implements Policy {
         static final int SKETCH = 4096; // power of two, one byte per cell
+        static final int RATE_WINDOW = 4096;
         final StringIntMap map = new StringIntMap(16, CAPACITY - 1);
         final String[] idToString = new String[CAPACITY];
         final int[] score = new int[CAPACITY];
         final byte[] sketch = new byte[SKETCH];
-        final boolean gainRule;
-        final int samples;
-        int size, agingCursor, sampleCursor, evictions;
+        final int samples, minUses;
+        final Admit admit;
+        final boolean adaptive;
+        final int sketchPeriod;
+        int agingPeriod, size, agingCursor, sketchCursor, sampleCursor, evictions, sinceAging, sinceSketchAging;
+        int windowDecisions, windowRefs;
+        double lastRate = -1;
 
-        /**
-         * @param gainRule false: the victim is always replaced (aging alone, no gain comparison)
-         * @param samples entries examined for the victim: 8, or {@link #CAPACITY} for a full LFU scan as in V3
-         */
-        AgingGain(final boolean gainRule, final int samples) {
-            this.gainRule = gainRule;
+        Online(final int samples, final int agingPeriod, final boolean adaptive, final Admit admit, final int minUses) {
+            this(samples, agingPeriod, agingPeriod, adaptive, admit, minUses);
+        }
+
+        Online(final int samples, final int agingPeriod, final int sketchPeriod, final boolean adaptive, final Admit admit,
+               final int minUses) {
             this.samples = samples;
+            this.agingPeriod = agingPeriod;
+            this.sketchPeriod = sketchPeriod;
+            this.adaptive = adaptive;
+            this.admit = admit;
+            this.minUses = minUses;
         }
 
         @Override
         public int decide(final String value) {
             if (value.length() < MIN_LENGTH) return INLINE << 16;
-            age();
+            if (agingPeriod > 0 && ++sinceAging >= agingPeriod) {
+                sinceAging = 0;
+                final int i = agingCursor;
+                agingCursor = (i + 1) & (CAPACITY - 1);
+                score[i] >>>= 1;
+            }
+            if (sketchPeriod > 0 && ++sinceSketchAging >= sketchPeriod) {
+                sinceSketchAging = 0;
+                final int i = sketchCursor;
+                sketchCursor = (i + 1) & (SKETCH - 1);
+                sketch[i] = (byte) ((sketch[i] & 0xFF) >>> 1);
+            }
+            final int d = choose(value);
+            if (adaptive) learn(d >>> 16 == REF);
+            return d;
+        }
+
+        private int choose(final String value) {
             final int existing = map.get(value);
             if (existing != StringIntMap.MISSING) {
                 if (score[existing] < 0x3FFF_FFFF) score[existing]++;
                 return REF << 16 | existing;
             }
-            final int f = touch(value.hashCode());
-            if (f < 2) return INLINE << 16; // seen once: same doorkeeper threshold as V3
+            final int f = touch(value.hashCode(), true);
+            if (f < minUses) return INLINE << 16;
             final int slot;
             if (size < CAPACITY) {
                 slot = size++;
@@ -313,7 +359,8 @@ public final class DictionaryReplayBench {
                     }
                 }
                 // a reference saves length - 2 bytes, an addition costs 3 bytes more than the inline value
-                if (gainRule && f * (value.length() - 2) - 3 <= victimLoss) return INLINE << 16;
+                if (admit == Admit.GAIN && f * (value.length() - 2) - 3 <= victimLoss) return INLINE << 16;
+                if (admit == Admit.TINYLFU && f <= touch(idToString[victim].hashCode(), false)) return INLINE << 16;
                 map.remove(idToString[victim]);
                 slot = victim;
                 evictions++;
@@ -325,22 +372,28 @@ public final class DictionaryReplayBench {
             return ADD << 16 | slot;
         }
 
-        /** Halves one score and one sketch cell per decision: a full sweep every 4096 decisions. */
-        private void age() {
-            final int i = agingCursor;
-            agingCursor = (i + 1) & (CAPACITY - 1);
-            score[i] >>>= 1;
-            sketch[i & (SKETCH - 1)] = (byte) ((sketch[i & (SKETCH - 1)] & 0xFF) >>> 1);
+        /** Learns the aging period from the reference rate: forget faster when it drops, slower when it holds. */
+        private void learn(final boolean ref) {
+            if (ref) windowRefs++;
+            if (++windowDecisions < RATE_WINDOW) return;
+            final double rate = (double) windowRefs / windowDecisions;
+            if (lastRate >= 0) {
+                if (rate < lastRate - 0.03) agingPeriod = Math.max(1, agingPeriod >> 1);
+                else if (rate >= lastRate) agingPeriod = Math.min(64, agingPeriod << 1);
+            }
+            lastRate = rate;
+            windowDecisions = 0;
+            windowRefs = 0;
         }
 
-        /** Count-min with two cells and conservative update; returns the estimate after the increment. */
-        private int touch(final int hash) {
+        /** Count-min with two cells and conservative update; the estimate after the increment, or as is. */
+        private int touch(final int hash, final boolean increment) {
             int h = hash * 0x9E3779B9;
             h ^= h >>> 16;
             final int i = h & (SKETCH - 1), j = (h >>> 12) & (SKETCH - 1);
             final int ci = sketch[i] & 0xFF, cj = sketch[j] & 0xFF;
             final int min = Math.min(ci, cj);
-            if (min < 255) {
+            if (increment && min < 255) {
                 if (ci == min) sketch[i] = (byte) (min + 1);
                 if (cj == min) sketch[j] = (byte) (min + 1);
                 return min + 1;
@@ -448,7 +501,7 @@ public final class DictionaryReplayBench {
         }
     }
 
-    private static final byte[] stream = new byte[1 << 27];
+    private static final byte[] stream = new byte[1 << 28];
     private static final int[] flushEnds = new int[1 << 22];
 
     static Result measure(final String name, final Day day, final Supplier<Policy> factory, final boolean reconnectAtPhase,
@@ -648,6 +701,7 @@ public final class DictionaryReplayBench {
     public static void main(final String[] args) throws IOException {
         final int perPhase = args.length > 0 ? Integer.parseInt(args[0]) : 500_000;
         final long seed = args.length > 1 ? Long.parseLong(args[1]) : 42;
+        final boolean explore = args.length > 2 && args[2].equals("explore");
         final StringBuilder out = new StringBuilder();
         final long overhead = timerOverhead();
 
@@ -672,9 +726,17 @@ public final class DictionaryReplayBench {
         results.add(measure("v3-nobudget", day, () -> new V3(true, Integer.MAX_VALUE, null), false, true, overhead));
         results.add(measure("v3-reconnect", day, () -> new V3(true, BUDGET, null), true, true, overhead));
         results.add(measure("lru", day, Lru::new, false, true, overhead));
-        results.add(measure("aging-scan", day, () -> new AgingGain(false, CAPACITY), false, true, overhead));
-        results.add(measure("aging", day, () -> new AgingGain(false, 8), false, true, overhead));
-        results.add(measure("aging-gain", day, () -> new AgingGain(true, 8), false, true, overhead));
+        results.add(measure("aging-scan", day, () -> new Online(CAPACITY, 1, false, Admit.ALWAYS, 2), false, true, overhead));
+        results.add(measure("aging", day, () -> new Online(8, 1, false, Admit.ALWAYS, 2), false, true, overhead));
+        results.add(measure("aging-gain", day, () -> new Online(8, 1, false, Admit.GAIN, 2), false, true, overhead));
+        if (explore) {
+            // A1: bounded victim search with TinyLFU admission; A2: learnt aging speed. Sketch aged every 64 decisions.
+            for (final int samples : new int[] {16, 32}) {
+                results.add(measure("s" + samples + "-tinylfu-sk64", day, () -> new Online(samples, 0, 64, false, Admit.TINYLFU, 2), false, true, overhead));
+                results.add(measure("s" + samples + "-adaptive-tinylfu-sk64", day, () -> new Online(samples, 16, 64, true, Admit.TINYLFU, 2), false, true, overhead));
+            }
+            results.add(measure("s16-age16-tinylfu-sk16", day, () -> new Online(16, 16, 16, false, Admit.TINYLFU, 2), false, true, overhead));
+        }
         final Belady belady = new Belady(day);
         results.add(measure("belady", day, () -> {
             belady.cursor = 0;
