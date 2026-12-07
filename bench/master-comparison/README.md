@@ -9,7 +9,9 @@ bench/master-comparison/compare.sh [ref=origin/master] [runs=3] [seconds=160]
 
 About 18 minutes with the defaults. Needs git, python3, and a machine where both versions build with their own
 Gradle wrapper. Both run on the JDK of the checked-out version's toolchain (JDK 25); `BENCH_JDK` overrides it,
-`BENCH_PORT` (18090) moves the server and proxy ports. Logs and results go to `build/master-comparison`.
+`BENCH_PORT` (18090) moves the server and proxy ports, `BENCH_HEAD_OPTS` adds JVM options to the checked-out
+version's server only: `BENCH_HEAD_OPTS=-Dbench.adaptive=true compare.sh HEAD` measures
+`stringDictionaryAdaptiveEviction` on against off. Logs and results go to `build/master-comparison`.
 
 ## What it measures
 

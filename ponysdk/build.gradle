@@ -272,6 +272,17 @@ tasks.register('bench', JavaExec) {
     ['bench.stats', 'bench.debug', 'bench.histo'].each { k -> if (project.hasProperty(k)) systemProperty k, 'true' }
 }
 
+// String dictionary replay on a synthetic non-stationary day: ./gradlew :ponysdk:dictionaryBench [-Pbench.args="500000 42"]
+tasks.register('dictionaryBench', JavaExec) {
+    group = 'verification'
+    description = 'Replays a synthetic day of live updates through the string dictionary policies (DictionaryReplayBench)'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.ponysdk.core.server.application.DictionaryReplayBench'
+    workingDir = projectDir
+    jvmArgs '-Xmx6g', '-XX:+UseParallelGC', '-Dorg.slf4j.simpleLogger.defaultLogLevel=warn'
+    if (project.hasProperty('bench.args')) args project.property('bench.args').toString().split(' ')
+}
+
 test {
     useJUnitPlatform()
     classpath = files(resourcesCoreTest) + classpath

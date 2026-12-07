@@ -46,7 +46,8 @@ echo "load average before the runs: $(uptime | sed 's/.*load average[s]*: //')"
 run() {
     local v=$1 sessions=$2 secs=$3 ticks=$4 gc_at=$5 dir=$WORK/runs/$6
     mkdir -p "$dir"
-    (cd "$dir" && exec "$JAVA" -Xmx2g -Dbench.ticks="$ticks" -cp "$WORK/$v/out:$(cat "$WORK/$v/server.cp")" \
+    local opts=""; [ "$v" = head ] && opts=${BENCH_HEAD_OPTS:-}
+    (cd "$dir" && exec "$JAVA" -Xmx2g -Dbench.ticks="$ticks" $opts -cp "$WORK/$v/out:$(cat "$WORK/$v/server.cp")" \
         bench.BenchServer "$PORT" > server.log 2>&1) &
     local server=$!
     for _ in $(seq 150); do grep -q '^ready' "$dir/server.log" && break; sleep 0.2; done

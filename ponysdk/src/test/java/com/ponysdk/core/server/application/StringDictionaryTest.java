@@ -512,4 +512,18 @@ public class StringDictionaryTest {
 
         assertEquals(Map.of("hot!", (long) Integer.MAX_VALUE), dict.getSessionFrequency());
     }
+
+    @Test
+    public void aPreSeededStringIsSentInFullOnItsFirstUse() {
+        final SharedDictionaryProvider provider = Mockito.mock(SharedDictionaryProvider.class);
+        Mockito.when(provider.getPreSeedStrings()).thenReturn(List.of("seeded string"));
+        final StringDictionary dict = new StringDictionary(64, 4);
+        dict.setAdmitOnSecondUse(true);
+        dict.initFromSharedProvider(provider);
+
+        final long first = dict.internOrGet("seeded string");
+        assertEquals(0, StringDictionary.InternResult.id(first));
+        assertFalse(StringDictionary.InternResult.isExisting(first)); // DICTIONARY_ADD, no admission delay
+        assertTrue(StringDictionary.InternResult.isExisting(dict.internOrGet("seeded string")));
+    }
 }

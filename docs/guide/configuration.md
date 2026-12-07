@@ -19,6 +19,7 @@ Each property has its setter (`heartBeatPeriod`: `setHeartBeatPeriod`). Defaults
 | `stringDictionaryMaxSize` | Max dictionary entries | 4096 |
 | `stringDictionaryMinLength` | Shorter strings are always sent inline | 8 |
 | `stringDictionaryAdmitOnSecondUse` | A string enters the dictionary on its second use: one-off strings stay inline | true |
+| `stringDictionaryAdaptiveEviction` | Experimental: the dictionary decides in constant time and learns how fast to forget (sampled victim, TinyLFU admission); replaces the second-use filter and the LFU scan | false |
 | `updateCoalescingEnabled` | Successive updates of one widget property in a flush sent once | true |
 | `maxProtocolVersion` | Highest binary protocol used; each connection uses min(this, the terminal's). 4 is needed by `PWidget.addEventListener` | 4 (latest) |
 | `wsOriginCheckEnabled` | The WebSocket upgrade checks the `Origin` header | true |

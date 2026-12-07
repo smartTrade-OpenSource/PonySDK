@@ -31,6 +31,9 @@ public final class BenchServer {
         configuration.setApplicationContextName("bench");
         configuration.setSessionTimeout(60);
         configuration.setEntryPointClass(BenchEntryPoint.class);
+        // Reflective so this source still compiles against a version without the setting
+        if (Boolean.getBoolean("bench.adaptive")) ApplicationConfiguration.class
+            .getMethod("setStringDictionaryAdaptiveEviction", boolean.class).invoke(configuration, true);
 
         final JavaApplicationManager applicationManager = new JavaApplicationManager();
         applicationManager.setConfiguration(configuration);
