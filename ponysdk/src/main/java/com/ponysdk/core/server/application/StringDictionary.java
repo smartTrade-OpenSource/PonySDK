@@ -480,7 +480,15 @@ public class StringDictionary {
     private void trackUsage(final int id) {
         // Saturating increment — a plain int write, no allocation on the hot path
         if (usageCount[id] != Integer.MAX_VALUE) usageCount[id]++;
-        if (adaptive != null && adaptive.score[id] != Integer.MAX_VALUE) adaptive.score[id]++;
+        if (adaptive != null) {
+            final int score = adaptive.score[id] + 1;
+            adaptive.score[id] = score - (score >>> 31); // saturates at Integer.MAX_VALUE, scores are never negative
+        }
+    }
+
+    /** The current score aging period of the adaptive eviction, or 0 when it is off: for tests. */
+    int adaptiveAgingPeriod() {
+        return adaptive == null ? 0 : adaptive.agingPeriod;
     }
 
     /** State of the adaptive eviction: see {@link #setAdaptiveEviction(boolean)}. */

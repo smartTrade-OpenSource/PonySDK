@@ -216,4 +216,94 @@ public class StringDictionaryAdaptiveTest {
         final int hot = 5_000;
         assertTrue(client.references - before > 0.95 * hot, (client.references - before) + " of " + hot);
     }
+
+    // ---- edges of the adaptive state ---------------------------------------------------------------------
+
+    @Test
+    public void theScoresGrowWithTheDictionary() {
+        final StringDictionary d = adaptive(200, 32);
+        for (int k = 0; k < 150; k++) {
+            d.internOrGet("growing value " + k);
+            d.internOrGet("growing value " + k);
+        }
+        assertEquals(150, d.size());
+        assertTrue(InternResult.isExisting(d.internOrGet("growing value 149")));
+    }
+
+    @Test
+    public void theLegacyInternWorksWithAdaptiveEviction() {
+        final StringDictionary d = adaptive(64, 32);
+        final int id = d.intern("interned directly");
+        assertEquals(0, id);
+        final long first = d.internOrGet("interned directly"); // never sent yet: DICTIONARY_ADD under the same id
+        assertFalse(InternResult.isExisting(first));
+        assertEquals(id, InternResult.id(first));
+        assertTrue(InternResult.isExisting(d.internOrGet("interned directly")));
+    }
+
+    @Test
+    public void anEntryTheClientLostIsAnnouncedAgain() {
+        final StringDictionary d = adaptive(64, 32);
+        d.internOrGet("announced value");
+        assertFalse(InternResult.isExisting(d.internOrGet("announced value")));
+        d.resetClientSync();
+        final long again = d.internOrGet("announced value");
+        assertFalse(InternResult.isExisting(again)); // DICTIONARY_ADD under the same id
+        assertEquals(d.getId("announced value"), InternResult.id(again));
+        assertTrue(InternResult.isExisting(d.internOrGet("announced value")));
+    }
+
+    @Test
+    public void aDictionaryFullOfPreSeededEntriesAdmitsNothing() {
+        final SharedDictionaryProvider provider = Mockito.mock(SharedDictionaryProvider.class);
+        Mockito.when(provider.getPreSeedStrings()).thenReturn(List.of("seed alpha", "seed beta"));
+        final StringDictionary d = adaptive(2, 32);
+        d.initFromSharedProvider(provider);
+        for (int k = 0; k < 5; k++) assertEquals(InternResult.NOT_FOUND, d.internOrGet("newcomer"));
+        assertEquals("seed alpha", d.getString(0));
+        assertEquals("seed beta", d.getString(1));
+    }
+
+    @Test
+    public void anEstimateSaturatesAndStillWinsAdmission() {
+        final StringDictionary d = adaptive(1, 1);
+        d.internOrGet("first value");
+        d.internOrGet("first value"); // admitted in the free slot
+        d.internOrGet("second value");
+        d.internOrGet("second value");
+        d.internOrGet("second value"); // beats the first one: the budget of this flush is spent
+        for (int k = 0; k < 300; k++) assertEquals(InternResult.NOT_FOUND, d.internOrGet("third value"));
+        d.resetEvictionBudget();
+        assertFalse(InternResult.isExisting(d.internOrGet("third value")));
+        assertEquals("third value", d.getString(0));
+    }
+
+    /** The aging period: unchanged after the first window or a small drop, halved after a drop of more than 3 points, doubled when the rate holds. */
+    @Test
+    public void theAgingPeriodFollowsTheReferenceRate() {
+        final StringDictionary d = adaptive(64, 1_000_000);
+        assertEquals(16, d.adaptiveAgingPeriod());
+        final int[] unique = {0};
+        // window 1: 2 decisions to admit the hot value, then references only: 99 %
+        d.internOrGet("hot value");
+        d.internOrGet("hot value");
+        window(d, 4094, 0, unique);
+        assertEquals(16, d.adaptiveAgingPeriod()); // no previous window
+        window(d, 4014, 82, unique); // 98 %: a drop of 1 point
+        assertEquals(16, d.adaptiveAgingPeriod());
+        window(d, 3686, 410, unique); // 90 %: a drop of 8 points
+        assertEquals(8, d.adaptiveAgingPeriod());
+        window(d, 4055, 41, unique); // 99 %: the rate holds
+        assertEquals(16, d.adaptiveAgingPeriod());
+    }
+
+    private static void window(final StringDictionary d, final int references, final int misses, final int[] unique) {
+        for (int k = 0; k < references; k++) d.internOrGet("hot value");
+        for (int k = 0; k < misses; k++) d.internOrGet("never again " + unique[0]++);
+    }
+
+    @Test
+    public void noAgingPeriodWhenOff() {
+        assertEquals(0, new StringDictionary(64, 4).adaptiveAgingPeriod());
+    }
 }
