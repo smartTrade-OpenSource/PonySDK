@@ -50,8 +50,9 @@ import java.util.concurrent.atomic.LongAdder;
  * Application-level shared dictionary that aggregates string frequency data
  * across all UIContext sessions and persists the most frequent strings to disk.
  * <p>
- * On startup, loads the persisted dictionary so new sessions immediately benefit
- * from pre-seeded strings (no wire cost for known strings). During runtime,
+ * On startup, loads the persisted dictionary so new sessions start with the
+ * most frequent strings already in their dictionary: each is sent once, as a
+ * DICTIONARY_ADD on its first use, then as a reference. During runtime,
  * each session reports its string usage. Periodically (or on shutdown), the
  * aggregated frequencies are persisted back to disk, so the dictionary evolves
  * and improves over time.
@@ -162,7 +163,9 @@ public class SharedDictionaryProvider {
     /**
      * Returns the current pre-seed list (immutable, ordered by frequency desc).
      * This list is used to initialize new StringDictionary instances so that
-     * the most common strings are already known without any wire cost.
+     * the most common strings hold a slot from the start, skip the admission
+     * filter and are never evicted. The client does not know them yet: the
+     * first use of each still sends it in full (DICTIONARY_ADD).
      *
      * @return Unmodifiable list of pre-seeded strings
      */
