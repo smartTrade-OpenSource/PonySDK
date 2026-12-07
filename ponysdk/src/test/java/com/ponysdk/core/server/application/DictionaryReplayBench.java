@@ -737,6 +737,16 @@ public final class DictionaryReplayBench {
         results.add(measure("aging", day, () -> new Online(8, 1, false, Admit.ALWAYS, 2), false, true, overhead));
         results.add(measure("aging-gain", day, () -> new Online(8, 1, false, Admit.GAIN, 2), false, true, overhead));
         if (explore) {
+            // A1 first iteration: bounded victim search, no comparison with the victim, nothing aged
+            results.add(measure("s8-noage", day, () -> new Online(8, 0, 0, false, Admit.ALWAYS, 2), false, true, overhead));
+            // A1 sweep: number of candidates with TinyLFU admission, sketch never aged
+            for (final int samples : new int[] {8, 16, 32}) {
+                results.add(measure("s" + samples + "-tinylfu", day, () -> new Online(samples, 0, 0, false, Admit.TINYLFU, 2), false, true, overhead));
+            }
+            // A1 sweep: sketch aging period with 32 candidates (sk64 is measured below)
+            for (final int sketchPeriod : new int[] {4, 16}) {
+                results.add(measure("s32-tinylfu-sk" + sketchPeriod, day, () -> new Online(32, 0, sketchPeriod, false, Admit.TINYLFU, 2), false, true, overhead));
+            }
             // A1: bounded victim search with TinyLFU admission; A2: learnt aging speed. Sketch aged every 64 decisions.
             for (final int samples : new int[] {16, 32}) {
                 results.add(measure("s" + samples + "-tinylfu-sk64", day, () -> new Online(samples, 0, 64, false, Admit.TINYLFU, 2), false, true, overhead));
