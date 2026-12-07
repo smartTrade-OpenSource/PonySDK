@@ -209,8 +209,13 @@ public final class DictionaryReplayBench {
         final StringDictionary d;
 
         V3(final boolean admit, final int budget, final SharedDictionaryProvider seed) {
+            this(admit, budget, seed, false);
+        }
+
+        V3(final boolean admit, final int budget, final SharedDictionaryProvider seed, final boolean adaptive) {
             d = new StringDictionary(CAPACITY, MIN_LENGTH, budget);
             d.setAdmitOnSecondUse(admit);
+            d.setAdaptiveEviction(adaptive);
             if (seed != null) d.initFromSharedProvider(seed);
         }
 
@@ -725,6 +730,8 @@ public final class DictionaryReplayBench {
         results.add(measure("v3-noadmit", day, () -> new V3(false, BUDGET, null), false, true, overhead));
         results.add(measure("v3-nobudget", day, () -> new V3(true, Integer.MAX_VALUE, null), false, true, overhead));
         results.add(measure("v3-reconnect", day, () -> new V3(true, BUDGET, null), true, true, overhead));
+        // The shipped class with stringDictionaryAdaptiveEviction on: must match the s32-adaptive-tinylfu-sk64 prototype
+        results.add(measure("v3-adaptive", day, () -> new V3(true, BUDGET, null, true), false, true, overhead));
         results.add(measure("lru", day, Lru::new, false, true, overhead));
         results.add(measure("aging-scan", day, () -> new Online(CAPACITY, 1, false, Admit.ALWAYS, 2), false, true, overhead));
         results.add(measure("aging", day, () -> new Online(8, 1, false, Admit.ALWAYS, 2), false, true, overhead));

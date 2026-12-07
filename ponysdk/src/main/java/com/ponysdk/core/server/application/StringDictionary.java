@@ -122,6 +122,9 @@ public class StringDictionary {
     private char[] seenOnce;
     private static final int SEEN_ONCE_SIZE = 1024; // power of two, 2 KB per session once used
 
+    /** Adaptive eviction, or null for the LFU scan. See {@link #setAdaptiveEviction(boolean)}. */
+    private Adaptive adaptive;
+
     public StringDictionary() {
         this(DEFAULT_MAX_SIZE, DEFAULT_MIN_STRING_LENGTH, 32);
     }
@@ -157,6 +160,7 @@ public class StringDictionary {
         final int newLen = Math.min(maxSize, Math.max(id + 1, usageCount.length * 2));
         usageCount = java.util.Arrays.copyOf(usageCount, newLen);
         if (lastFlushedCount != null) lastFlushedCount = java.util.Arrays.copyOf(lastFlushedCount, newLen);
+        if (adaptive != null) adaptive.score = java.util.Arrays.copyOf(adaptive.score, newLen);
     }
 
     /**
@@ -232,6 +236,7 @@ public class StringDictionary {
         }
         ensureArrayCapacity(newId);
         usageCount[newId] = 0;
+        if (adaptive != null) adaptive.score[newId] = 0;
         trackUsage(newId);
         return newId;
     }
@@ -242,6 +247,32 @@ public class StringDictionary {
 
     public boolean isAdmitOnSecondUse() {
         return admitOnSecondUse;
+    }
+
+    /**
+     * Adaptive eviction (off by default): a decision in constant time that learns how fast to forget.
+     * <ul>
+     * <li>admission: an approximate frequency of every candidate (count-min sketch, 4 KB) replaces the second-use
+     * filter; a string is a candidate from its second estimated use;</li>
+     * <li>victim: the least valuable of {@value Adaptive#SAMPLES} entries taken from a rotating cursor (score x bytes
+     * saved by a reference), instead of a scan of the whole dictionary;</li>
+     * <li>replacement: only if the candidate's estimated frequency beats the victim's (TinyLFU), so an addition is
+     * paid for by a string that comes back more;</li>
+     * <li>forgetting: one score halved every P decisions and one sketch cell every
+     * {@value Adaptive#SKETCH_AGING_PERIOD}; P is learnt from the reference rate of the last
+     * {@value Adaptive#RATE_WINDOW} decisions: halved when it drops by more than 3 points, doubled (up to
+     * {@value Adaptive#MAX_AGING_PERIOD}) when it holds.</li>
+     * </ul>
+     * No allocation on the decision path once the arrays are sized. Usage counts, the shared provider and the
+     * eviction budget per flush are unchanged. Call before the first use of the dictionary.
+     */
+    public void setAdaptiveEviction(final boolean adaptiveEviction) {
+        if (adaptiveEviction == (adaptive != null)) return;
+        adaptive = adaptiveEviction ? new Adaptive(usageCount.length) : null;
+    }
+
+    public boolean isAdaptiveEviction() {
+        return adaptive != null;
     }
 
     /** True the second time a hash is presented (and forgets it); false the first time (and records it). */
@@ -319,9 +350,17 @@ public class StringDictionary {
             // If this ID was never sent to the client, treat it as new (needs DICTIONARY_ADD)
             if (!sentToClient.get(existingId)) {
                 sentToClient.set(existingId);
+                if (adaptive != null) adaptive.tick(false);
                 return InternResult.ofNew(existingId);
             }
+            if (adaptive != null) adaptive.tick(true);
             return InternResult.ofExisting(existingId);
+        }
+
+        if (adaptive != null) {
+            adaptive.tick(false);
+            final int newId = adaptive.admit(value);
+            return newId == NOT_INTERNED ? InternResult.NOT_FOUND : InternResult.ofNew(insert(value, newId, true));
         }
 
         if (admitOnSecondUse && !seenBefore(value)) return InternResult.NOT_FOUND;
@@ -330,10 +369,16 @@ public class StringDictionary {
         if (newId == NOT_INTERNED) {
             return InternResult.NOT_FOUND;
         }
+        return InternResult.ofNew(insert(value, newId, admitOnSecondUse));
+    }
 
-        // Admitted strings repeat, across sessions too: keep one canonical instance (JVM string table,
-        // weakly held - released once no dictionary references it) instead of one copy per session.
-        final String canonical = admitOnSecondUse ? value.intern() : value;
+    /**
+     * Maps a new string to the free id, marks it sent (the caller writes the DICTIONARY_ADD) and counts this use.
+     * Admitted strings repeat, across sessions too: {@code canonicalize} keeps one instance (JVM string table, weakly
+     * held - released once no dictionary references it) instead of one copy per session.
+     */
+    private int insert(final String value, final int newId, final boolean canonicalize) {
+        final String canonical = canonicalize ? value.intern() : value;
         stringToId.put(canonical, newId);
         if (newId < idToString.size()) {
             idToString.set(newId, canonical);
@@ -342,9 +387,10 @@ public class StringDictionary {
         }
         ensureArrayCapacity(newId);
         usageCount[newId] = 0;
+        if (adaptive != null) adaptive.score[newId] = 0;
         sentToClient.set(newId);
         trackUsage(newId);
-        return InternResult.ofNew(newId);
+        return newId;
     }
 
     /**
@@ -418,17 +464,115 @@ public class StringDictionary {
         }
 
         evictionCursor = victim + 1;
+        evict(victim);
+        return victim;
+    }
+
+    /** Frees an id: the caller refills it at once. */
+    private void evict(final int victim) {
         stringToId.remove(idToString.get(victim));
         idToString.set(victim, null);
         usageCount[victim] = 0;
         if (lastFlushedCount != null) lastFlushedCount[victim] = 0;
         sentToClient.clear(victim);
-        return victim;
     }
 
     private void trackUsage(final int id) {
         // Saturating increment — a plain int write, no allocation on the hot path
         if (usageCount[id] != Integer.MAX_VALUE) usageCount[id]++;
+        if (adaptive != null && adaptive.score[id] != Integer.MAX_VALUE) adaptive.score[id]++;
+    }
+
+    /** State of the adaptive eviction: see {@link #setAdaptiveEviction(boolean)}. */
+    private final class Adaptive {
+        static final int SAMPLES = 32;
+        static final int SKETCH_SIZE = 4096; // power of two, one byte per cell
+        static final int SKETCH_AGING_PERIOD = 64;
+        static final int RATE_WINDOW = 4096;
+        static final int MAX_AGING_PERIOD = 64;
+
+        /** Usage counts that forget, beside {@link #usageCount} which feeds the shared provider and the hit rate. */
+        int[] score;
+        final byte[] sketch = new byte[SKETCH_SIZE];
+        int agingPeriod = 16, sinceAging, agingCursor;
+        int sinceSketchAging, sketchCursor, sampleCursor;
+        int windowDecisions, windowRefs, lastRatePercent = -1;
+
+        Adaptive(final int length) {
+            score = new int[length];
+        }
+
+        /** One decision on an eligible string: aging steps and, every window, the aging period. */
+        void tick(final boolean reference) {
+            if (++sinceAging >= agingPeriod) {
+                sinceAging = 0;
+                if (agingCursor >= score.length) agingCursor = 0;
+                score[agingCursor++] >>>= 1;
+            }
+            if (++sinceSketchAging >= SKETCH_AGING_PERIOD) {
+                sinceSketchAging = 0;
+                sketch[sketchCursor] = (byte) ((sketch[sketchCursor] & 0xFF) >>> 1);
+                sketchCursor = (sketchCursor + 1) & (SKETCH_SIZE - 1);
+            }
+            if (reference) windowRefs++;
+            if (++windowDecisions < RATE_WINDOW) return;
+            final int rate = windowRefs * 100 / windowDecisions;
+            if (lastRatePercent >= 0) {
+                if (rate < lastRatePercent - 3) agingPeriod = Math.max(1, agingPeriod >> 1);
+                else if (rate >= lastRatePercent) agingPeriod = Math.min(MAX_AGING_PERIOD, agingPeriod << 1);
+            }
+            lastRatePercent = rate;
+            windowDecisions = 0;
+            windowRefs = 0;
+        }
+
+        /** The id for a new string, or NOT_INTERNED: estimated once only, budget spent, or worth less than its victim. */
+        int admit(final String value) {
+            final int estimate = touch(value.hashCode(), true);
+            if (estimate < 2) return NOT_INTERNED;
+            final int size = idToString.size();
+            if (size < maxSize) return size;
+            if (evictionsThisFlush >= maxEvictionsPerFlush) return NOT_INTERNED;
+            final int victim = sampleVictim(size);
+            if (victim == NOT_INTERNED || estimate <= touch(idToString.get(victim).hashCode(), false)) return NOT_INTERNED;
+            evict(victim);
+            evictionsThisFlush++;
+            return victim;
+        }
+
+        /** The entry of least expected value among SAMPLES non-pre-seeded ones from a rotating cursor. */
+        private int sampleVictim(final int size) {
+            final int candidates = size - preSeedCount;
+            if (candidates <= 0) return NOT_INTERNED;
+            int victim = NOT_INTERNED;
+            long least = Long.MAX_VALUE;
+            for (int n = Math.min(SAMPLES, candidates); n > 0; n--) {
+                if (sampleCursor < preSeedCount || sampleCursor >= size) sampleCursor = preSeedCount;
+                final int i = sampleCursor++;
+                // a reference saves the string's bytes minus the id's
+                final long value = (long) score[i] * Math.max(1, idToString.get(i).length() - 2);
+                if (value < least) {
+                    least = value;
+                    victim = i;
+                }
+            }
+            return victim;
+        }
+
+        /** Count-min over two cells with conservative update: the estimate after the increment, or as is. */
+        private int touch(final int hash, final boolean increment) {
+            int h = hash * 0x9E3779B9;
+            h ^= h >>> 16;
+            final int i = h & (SKETCH_SIZE - 1), j = (h >>> 12) & (SKETCH_SIZE - 1);
+            final int ci = sketch[i] & 0xFF, cj = sketch[j] & 0xFF;
+            final int min = Math.min(ci, cj);
+            if (increment && min < 255) {
+                if (ci == min) sketch[i] = (byte) (min + 1);
+                if (cj == min) sketch[j] = (byte) (min + 1);
+                return min + 1;
+            }
+            return min;
+        }
     }
 
     /**

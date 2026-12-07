@@ -276,6 +276,7 @@ public class ApplicationConfigurationTest {
             .stringDictionaryMinLength(2)
             .stringDictionaryMaxEvictionsPerFlush(5)
             .stringDictionaryAdmitOnSecondUse(false)
+            .stringDictionaryAdaptiveEviction(true)
             .stringDictionaryPersistenceEnabled(false)
             .stringDictionaryPersistPath("dict")
             .stringDictionaryPreSeedSize(16)
@@ -322,6 +323,7 @@ public class ApplicationConfigurationTest {
         assertEquals(2, built.getStringDictionaryMinLength());
         assertEquals(5, built.getStringDictionaryMaxEvictionsPerFlush());
         assertFalse(built.isStringDictionaryAdmitOnSecondUse());
+        assertTrue(built.isStringDictionaryAdaptiveEviction());
         assertFalse(built.isStringDictionaryPersistenceEnabled());
         assertEquals("dict", built.getStringDictionaryPersistPath());
         assertEquals(16, built.getStringDictionaryPreSeedSize());
