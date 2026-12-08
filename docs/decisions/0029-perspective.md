@@ -44,11 +44,11 @@ engine). Neither runs under the policy: the page raises no violation and no erro
    arrays, so glue is needed whatever the Java class; and `@perspective-dev/viewer` ships no Custom Elements Manifest for
    the generator of ADR-0010.
 2. **The library is the application's own files.** `sample/perspective/package.json` pins the five packages
-   exactly (`5.9.3`), with a lock file. Gradle's `copyPerspective` (`sample/build.gradle`), after an `npm ci` through the
+   exactly (`5.10.0`), with a lock file. Gradle's `copyPerspective` (`sample/build.gradle`), after an `npm ci` through the
    Node plugin ponysdk's terminal already uses, copies what a browser loads into `script/perspective/<package>/dist/...`,
    the layout of the packages, with their licences: the two ES modules (`client`, `viewer`), the viewer's wasm-bindgen
    glue and snippets, the grid and the charts (their bundled builds), the two WebAssembly files, the engine's worker
-   and the two themes: 5.3 MB served out of 20 MB of `node_modules` (18 MB of them the five packages, 5.9.3), none of it from a CDN. `wasm` is added to the served
+   and the two themes: 5.6 MB served out of 20 MB of `node_modules` (19 MB of them the five packages, 5.10.0), none of it from a CDN. `wasm` is added to the served
    extensions (`addServedResourceExtensions("wasm")`; Jetty answers `application/wasm`). Since 5.8 the viewer imports
    `@perspective-dev/client/registry` by its package name; rather than an import map (an inline script under the
    policy), the copy rewrites that import to the client's own `wasm/registry.js`, the module the client imports, so the
@@ -141,7 +141,9 @@ Measured on 2026-10-29 and 30, on a Mac, Chrome 156, Firefox 157 and WebKit 27 f
   826 / 217 KB, WebAssembly 4,236 / 4,207 KB, CSS 181 / 37 KB); 4,958 / 4,368 KB without the charts. The first rows
   in 348 and 360 ms. With 5.9.3, on 2026-12-02: 17 files, 5,340 KB decoded, 4,519 KB on the wire (JavaScript
   857 / 225 KB, WebAssembly 4,284 / 4,255 KB, CSS 199 / 39 KB); 5,048 / 4,423 KB without the charts. The first rows in
-  343 and 347 ms.
+  343 and 347 ms. With 5.10.0, on 2026-12-08: 19 files, 5,608 KB decoded, 4,764 KB on the wire (JavaScript
+  882 / 229 KB, WebAssembly 4,524 / 4,496 KB, CSS 203 / 40 KB); 5,318 / 4,669 KB without the charts. The first rows in
+  350 and 373 ms.
 
   The WebAssembly does not compress (`gzip -9`: 1.2 % and 0.5 %): Perspective compresses it itself and the browser
   unpacks it. From the click on the tab to the first rows, over localhost: 310 to 430 ms (two runs). A page without a viewer: 11.9 KB
