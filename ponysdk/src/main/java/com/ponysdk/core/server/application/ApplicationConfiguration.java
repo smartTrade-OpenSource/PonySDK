@@ -97,6 +97,7 @@ public class ApplicationConfiguration {
     private int stringDictionaryMinLength = 8;
     private int stringDictionaryMaxEvictionsPerFlush = 32;
     private boolean stringDictionaryAdmitOnSecondUse = true;
+    private boolean stringDictionaryAdaptiveEviction = false;
     private boolean stringDictionaryPersistenceEnabled = true;
     private String stringDictionaryPersistPath = "data";
     private int stringDictionaryPreSeedSize = 512;
@@ -504,6 +505,7 @@ public class ApplicationConfiguration {
         public Builder stringDictionaryMinLength(final int v)      { config.setStringDictionaryMinLength(v); return this; }
         public Builder stringDictionaryMaxEvictionsPerFlush(final int v) { config.setStringDictionaryMaxEvictionsPerFlush(v); return this; }
         public Builder stringDictionaryAdmitOnSecondUse(final boolean v) { config.setStringDictionaryAdmitOnSecondUse(v); return this; }
+        public Builder stringDictionaryAdaptiveEviction(final boolean v) { config.setStringDictionaryAdaptiveEviction(v); return this; }
         public Builder stringDictionaryPersistenceEnabled(final boolean v) { config.setStringDictionaryPersistenceEnabled(v); return this; }
         public Builder stringDictionaryPersistPath(final String v) { config.setStringDictionaryPersistPath(v); return this; }
         public Builder stringDictionaryPreSeedSize(final int v)    { config.setStringDictionaryPreSeedSize(v); return this; }
@@ -621,6 +623,19 @@ public class ApplicationConfiguration {
      */
     public void setStringDictionaryAdmitOnSecondUse(final boolean admitOnSecondUse) {
         this.stringDictionaryAdmitOnSecondUse = admitOnSecondUse;
+    }
+
+    public boolean isStringDictionaryAdaptiveEviction() {
+        return stringDictionaryAdaptiveEviction;
+    }
+
+    /**
+     * When true (default false, experimental), the per-session dictionary decides in constant time and learns how
+     * fast to forget: sampled victim, TinyLFU admission, aging speed learnt from the reference rate. It replaces the
+     * second-use filter and the LFU scan. See {@link StringDictionary#setAdaptiveEviction(boolean)}.
+     */
+    public void setStringDictionaryAdaptiveEviction(final boolean adaptiveEviction) {
+        this.stringDictionaryAdaptiveEviction = adaptiveEviction;
     }
 
     /**

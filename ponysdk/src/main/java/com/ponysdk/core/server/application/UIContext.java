@@ -202,6 +202,7 @@ public class UIContext {
                 configuration.getStringDictionaryMaxEvictionsPerFlush()
             );
             this.stringDictionary.setAdmitOnSecondUse(configuration.isStringDictionaryAdmitOnSecondUse());
+            this.stringDictionary.setAdaptiveEviction(configuration.isStringDictionaryAdaptiveEviction());
             // Pre-seed from shared provider (learned from previous sessions)
             this.stringDictionary.initFromSharedProvider(sharedDictionaryProvider);
         } else {
