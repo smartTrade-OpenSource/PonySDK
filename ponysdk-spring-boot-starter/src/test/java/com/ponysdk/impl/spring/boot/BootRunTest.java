@@ -40,7 +40,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 /** The application started for real in Boot's Jetty on a random port: its page over HTTP, its screens over the WebSocket. */
 @SpringBootTest(classes = BootTestApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = { "ponysdk.application-context-name=app", "ponysdk.string-dictionary.persistence=false",
-            "ponysdk.websocket.allowed-origins=https://portal.example.com", "ponysdk.application-name=Boot test" })
+            "ponysdk.websocket.allowed-origins=https://portal.example.com", "ponysdk.application-name=Boot test",
+            // A screen closed is destroyed at once: with the default window its beans would end 10 seconds later
+            "ponysdk.reconnection-timeout=0" })
 class BootRunTest {
 
     @LocalServerPort
