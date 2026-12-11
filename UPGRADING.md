@@ -28,6 +28,7 @@ application that used a removed package can keep a copy of it in its own sources
 | `PWidget.isFocused()` (the server's guess, never told what the browser did) | `addFocusHandler`, `addBlurHandler` of a focus widget; `addDomHandler(handler, PFocusEvent.TYPE)` on another |
 | `PPopupPanel.isShowing()` | `isVisible()` |
 | `Event.getEventID()` | nothing: it returned 0 |
+| `ApplicationConfiguration.getSessionTimeout`, `setSessionTimeout`, the builder's `sessionTimeout`, and the property in a Spring XML | nothing: the value was stored and never applied |
 | `HasPEvent` | nothing: no class implemented it |
 | `com.ponysdk.core.ui.basic.DataListener` | `com.ponysdk.core.server.application.DataListener`, which it only extended |
 | `new FlexLayoutPanel(String modelJson, String theme[, String bordersJson])` | `new FlexLayoutPanel(FlexLayoutModel, FlexTheme, FlexBorder...)`; a saved model: `loadModel(json)` |

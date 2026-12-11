@@ -58,7 +58,6 @@ public class ApplicationConfiguration {
     private TimeUnit heartBeatPeriodTimeUnit = TimeUnit.MILLISECONDS;
     private boolean enableClientToServerHeartBeat = true;
 
-    private int sessionTimeout = 15; // minutes
 
     private Set<String> meta;
     private Map<String, String> style;
@@ -201,14 +200,6 @@ public class ApplicationConfiguration {
 
     public TimeUnit getHeartBeatPeriodTimeUnit() {
         return heartBeatPeriodTimeUnit;
-    }
-
-    public int getSessionTimeout() {
-        return sessionTimeout;
-    }
-
-    public void setSessionTimeout(final int sessionTimeout) {
-        this.sessionTimeout = sessionTimeout;
     }
 
     public Set<String> getJavascript() {
@@ -479,7 +470,6 @@ public class ApplicationConfiguration {
         public Builder applicationDescription(final String v)      { config.setApplicationDescription(v); return this; }
         public Builder applicationContextName(final String v)      { config.setApplicationContextName(v); return this; }
         public Builder entryPointClass(final Class<? extends EntryPoint> v) { config.setEntryPointClass(v); return this; }
-        public Builder sessionTimeout(final int v)                 { config.setSessionTimeout(v); return this; }
         public Builder heartBeatPeriod(final long v, final TimeUnit u) { config.setHeartBeatPeriod(v, u); return this; }
         public Builder enableClientToServerHeartBeat(final boolean v) { config.setEnableClientToServerHeartBeat(v); return this; }
         public Builder reconnectionTimeoutMs(final long v)         { config.setReconnectionTimeoutMs(v); return this; }
