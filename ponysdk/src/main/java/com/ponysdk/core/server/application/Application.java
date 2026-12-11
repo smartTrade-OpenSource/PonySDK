@@ -61,6 +61,14 @@ public class Application {
 
     public void registerUIContext(final UIContext uiContext) {
         uiContexts.put(uiContext.getID(), uiContext);
+        // The session lives as long as its contexts, and is invalidated with the last one: a page talks on its
+        // WebSocket and makes no HTTP request, so the container's inactivity timeout would expire the session under a
+        // live context, and its reconnection, in a new session, would find no Application
+        try {
+            session.setMaxInactiveInterval(-1);
+        } catch (final IllegalStateException e) {
+            log.warn("Session {} already invalidated when registering UIContext #{}", id, uiContext.getID());
+        }
     }
 
     public void deregisterUIContext(final int uiContextID) {

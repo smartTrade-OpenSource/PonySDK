@@ -63,7 +63,7 @@ public class StreamServiceServletTest {
         Mockito.when(session.getId()).thenReturn("0");
         Mockito.when(request.getSession(false)).thenReturn(session);
 
-        final Application application = new Application("0", null, null);
+        final Application application = new Application("0", Mockito.mock(HttpSession.class), null);
         final UIContext uiContext = Mockito.mock(UIContext.class);
         Mockito.when(uiContext.getID()).thenReturn(uiContextID);
         final StreamHandler streamListener = Mockito.mock(StreamHandler.class);
@@ -98,7 +98,7 @@ public class StreamServiceServletTest {
         Mockito.when(session.getId()).thenReturn("0");
         Mockito.when(request.getSession(false)).thenReturn(session);
 
-        final Application application = new Application("0", null, null);
+        final Application application = new Application("0", Mockito.mock(HttpSession.class), null);
         final UIContext uiContext = Mockito.mock(UIContext.class);
         Mockito.when(uiContext.getID()).thenReturn(uiContextID);
         application.registerUIContext(uiContext);
@@ -122,7 +122,7 @@ public class StreamServiceServletTest {
     public void testCrossSessionAccessIsDenied() throws ServletException, IOException {
         final int victimContextID = 1;
 
-        final Application victim = new Application("victim", null, null);
+        final Application victim = new Application("victim", Mockito.mock(HttpSession.class), null);
         final UIContext victimContext = Mockito.mock(UIContext.class);
         Mockito.when(victimContext.getID()).thenReturn(victimContextID);
         victim.registerUIContext(victimContext);
