@@ -146,7 +146,12 @@ specificity.
 - `PDatePicker` sends its dates as the day they fall on in its time zone (`setTimeZone`, UTC by default); a
   `PDateBox` sets its picker's zone to its format's.
 - `DataGrid2`'s default column headers read "Pin / Unpin / Hide" (were "[pin me] / [hide me]").
-- Transparent reconnection (`setReconnectionTimeoutMs`, off by default): a reconnection to a context the server no
+- Transparent reconnection is on by default, with a window of 10 seconds
+  ([ADR-0030](docs/decisions/0030-reconnection-by-default.md)): a context whose connection is lost is destroyed, and
+  its `ContextDestroyListener`s run, 10 seconds later, or not at all when its terminal comes back. An application
+  that acts on a lost connection sets a `ReconnectionListener`; `setReconnectionTimeoutMs(0)` restores the destroy at
+  the close.
+- Transparent reconnection (`setReconnectionTimeoutMs`): a reconnection to a context the server no
   longer has reloads the page, and starts no application on the server for it.
 - With transparent reconnection, a page left (closed, reloaded, navigated away) destroys its context at once instead
   of suspending it for the window ([ADR-0005](docs/decisions/0005-page-left-and-terminal-time.md),

@@ -402,20 +402,19 @@ public class ApplicationConfiguration {
     }
 
     /**
-     * Enables transparent WebSocket reconnection.
-     * When > 0, a disconnected UIContext is kept alive for this duration (ms)
+     * The transparent WebSocket reconnection window.
+     * When > 0, a UIContext whose connection is lost is kept for this duration (ms)
      * instead of being destroyed. If the client reconnects within this window,
      * the existing UIContext and all widget state are reused — no page reload.
+     * A page closed, reloaded or navigated away is destroyed at once.
      *
-     * <p>Default: 0 (disabled — standard destroy-on-disconnect behaviour).</p>
+     * <p>Default: 10 000 (docs/decisions/0030-reconnection-by-default.md). 0 disables it: a lost connection
+     * destroys its context.</p>
      *
-     * <p>Recommended values: 5000–30000ms depending on your network tolerance.</p>
-     *
-     * <p><strong>Not recommended for trading applications</strong> where stale market
-     * data must never be silently resumed. Use the JS hooks instead to show an explicit
-     * "reconnected" acknowledgement.</p>
+     * <p>A context is destroyed, and its {@link ContextDestroyListener}s run, at the end of the window: an
+     * application that must act when the connection is lost sets a {@link ReconnectionListener}.</p>
      */
-    private long reconnectionTimeoutMs = 0;
+    private long reconnectionTimeoutMs = 10_000;
 
     public long getReconnectionTimeoutMs() {
         return reconnectionTimeoutMs;

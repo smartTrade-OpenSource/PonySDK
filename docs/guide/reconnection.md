@@ -1,14 +1,15 @@
 # Transparent WebSocket reconnection
 
-By default, PonySDK destroys the `UIContext` when the WebSocket closes. This is the safe default for trading applications — a disconnected trader must never silently resume stale market data.
+When a WebSocket is lost, the server keeps its `UIContext` for a window, 10 seconds by default
+([ADR-0030](../decisions/0030-reconnection-by-default.md)). If the client reconnects within that window, the existing widget tree and all server-side state are reused — no page reload, no re-initialization. A page closed, reloaded or navigated away is destroyed at once.
 
-For applications where seamless reconnection is acceptable, PonySDK provides an opt-in transparent reconnection mechanism. When enabled, the server keeps the `UIContext` alive for a configurable window after disconnect. If the client reconnects within that window, the existing widget tree and all server-side state are reused — no page reload, no re-initialization.
+The context is destroyed, and its `ContextDestroyListener`s run, at the end of the window. An application that must act the moment the connection is lost (withdraw quotes, cancel orders) sets a `ReconnectionListener` (below), or sets the window to 0: a lost connection then destroys its context at once.
 
-## Enabling transparent reconnection
+## Setting the window
 
 ```java
 ApplicationConfiguration config = new ApplicationConfiguration();
-config.setReconnectionTimeoutMs(10_000); // keep UIContext alive for 10s after disconnect
+config.setReconnectionTimeoutMs(30_000); // keep UIContext alive for 30s after disconnect (default 10 000, 0 disables)
 config.setMaxRecordingEntries(10_000);   // max buffered protocol entries (default, ~320KB)
 ```
 

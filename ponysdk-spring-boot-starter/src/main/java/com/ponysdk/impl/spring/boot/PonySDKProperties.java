@@ -50,7 +50,7 @@ public class PonySDKProperties {
     /** The path the application is served under: {@code http://host:port/<name>/}. */
     private String applicationContextName;
 
-    /** Transparent reconnection window: a connection cut for less than this resumes its screen; unset or 0 disables it. */
+    /** Transparent reconnection window: a connection cut for less than this resumes its screen; unset is 10 s, 0 disables it. */
     private Duration reconnectionTimeout;
 
     /** Each element names its Java class and creation line, and the inspector shows over the page: not for production. */

@@ -85,6 +85,7 @@ public class WebSocketTest {
         final ApplicationManager applicationManager = Mockito.mock(ApplicationManager.class);
         final ApplicationConfiguration applicationConfiguration = new ApplicationConfiguration();
         applicationConfiguration.setHeartBeatPeriod(0, TimeUnit.SECONDS);
+        applicationConfiguration.setReconnectionTimeoutMs(0); // a close destroys: the tests of the window set their own
         Mockito.when(applicationManager.getConfiguration()).thenReturn(applicationConfiguration);
         webSocket.setApplicationManager(applicationManager);
 
@@ -270,34 +271,34 @@ public class WebSocketTest {
         Mockito.verify(session, Mockito.times(1)).close(StatusCode.NORMAL, "close", Callback.NOOP);
     }
 
-    // ---- Default mode: reconnectionTimeoutMs=0 → close = destroy ----
+    // ---- Reconnection off: reconnectionTimeoutMs=0 → close = destroy ----
 
     /**
      * Verifies that with the default configuration (reconnectionTimeoutMs=0),
      * closing the WebSocket destroys the UIContext immediately — no suspension.
      */
     @Test
-    public void testDefaultMode_CloseDestroysUIContext() {
+    public void testReconnectionOff_CloseDestroysUIContext() {
         // setUp already uses reconnectionTimeoutMs=0 (default)
         assertTrue(uiContext.isAlive());
         assertFalse(uiContext.isSuspended());
 
         webSocket.onWebSocketClose(StatusCode.NORMAL, "Close", Callback.NOOP);
 
-        assertFalse(uiContext.isAlive(), "Default mode: UIContext should be destroyed on close");
-        assertFalse(uiContext.isSuspended(), "Default mode: UIContext should NOT be suspended");
+        assertFalse(uiContext.isAlive(), "Reconnection off: UIContext should be destroyed on close");
+        assertFalse(uiContext.isSuspended(), "Reconnection off: UIContext should NOT be suspended");
     }
 
     /**
      * Verifies that with the default configuration, an error also destroys the UIContext.
      */
     @Test
-    public void testDefaultMode_ErrorDestroysUIContext() {
+    public void testReconnectionOff_ErrorDestroysUIContext() {
         assertTrue(uiContext.isAlive());
 
         webSocket.onWebSocketError(new Exception("network failure"));
 
-        assertFalse(uiContext.isAlive(), "Default mode: UIContext should be destroyed on error");
+        assertFalse(uiContext.isAlive(), "Reconnection off: UIContext should be destroyed on error");
         assertFalse(uiContext.isSuspended());
     }
 
@@ -532,7 +533,7 @@ public class WebSocketTest {
     // complete the supplied Jetty Callback (try/finally), on every code path, exactly once.
 
     /**
-     * Default mode: the normal close→destroy path must complete the Callback exactly once
+     * Reconnection off: the normal close→destroy path must complete the Callback exactly once
      * and never fail it.
      */
     @Test
@@ -543,7 +544,7 @@ public class WebSocketTest {
 
         Mockito.verify(callback, Mockito.times(1)).succeed();
         Mockito.verify(callback, Mockito.never()).fail(Mockito.any());
-        assertFalse(uiContext.isAlive(), "Default mode should destroy the UIContext");
+        assertFalse(uiContext.isAlive(), "Reconnection off should destroy the UIContext");
     }
 
     /**
@@ -946,7 +947,7 @@ public class WebSocketTest {
      * After close destroys the UIContext, error on dead context should not crash.
      */
     @Test
-    public void testDefaultMode_CloseFollowedByError() {
+    public void testReconnectionOff_CloseFollowedByError() {
         assertTrue(uiContext.isAlive());
 
         webSocket.onWebSocketClose(StatusCode.NORMAL, "Close", Callback.NOOP);
@@ -966,7 +967,7 @@ public class WebSocketTest {
      * Error destroys first, then close on dead context should not crash.
      */
     @Test
-    public void testDefaultMode_ErrorFollowedByClose() {
+    public void testReconnectionOff_ErrorFollowedByClose() {
         assertTrue(uiContext.isAlive());
 
         webSocket.onWebSocketError(new Exception("error first"));
