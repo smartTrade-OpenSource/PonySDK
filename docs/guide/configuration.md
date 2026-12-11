@@ -23,7 +23,7 @@ Each property has its setter (`heartBeatPeriod`: `setHeartBeatPeriod`). Defaults
 | `maxProtocolVersion` | Highest binary protocol used; each connection uses min(this, the terminal's). 4 is needed by `PWidget.addEventListener` | 4 (latest) |
 | `wsOriginCheckEnabled` | The WebSocket upgrade checks the `Origin` header | true |
 | `wsAllowedOrigins` | The other origins allowed to connect: the pages that embed the application ([11.7](embedding.md)) | none: same origin only |
-| `wsPermessageDeflateEnabled`, `wsDeflateLevel` | Frame compression and its zlib level | true, 3 |
+| `wsPermessageDeflateEnabled`, `wsDeflateLevel` | Frame compression and its zlib level; about 260 KB of native memory per open connection, and the client is asked not to keep its context between messages ([ADR-0031](../decisions/0031-client-compression-context.md)) | true, 3 |
 | `wsMaxInboundMessageSize` | Largest client message (bytes) | 1 MB |
 | `wsInputBufferSize` | Jetty's buffer per incoming message (bytes); upstream messages are small JSON | 1024 |
 | `wsIdleTimeoutMs`, `wsSendTimeoutMs` | WebSocket idle timeout; wait on a slow client before disconnecting (ms) | 1 000 000, 60 000 |

@@ -46,7 +46,9 @@ import jakarta.servlet.http.HttpSession;
 import org.eclipse.jetty.ee11.websocket.server.JettyServerUpgradeRequest;
 import org.eclipse.jetty.ee11.websocket.server.JettyServerUpgradeResponse;
 import org.eclipse.jetty.ee11.websocket.server.JettyWebSocketServletFactory;
+import org.eclipse.jetty.websocket.api.ExtensionConfig;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import com.ponysdk.core.model.ClientToServerModel;
 import com.ponysdk.core.server.application.ApplicationConfiguration;
@@ -146,6 +148,35 @@ public class WebSocketServletTest {
 
         assertNotNull(ws);
         verify(f.response, never()).setStatusCode(anyInt());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void aCompressedConnectionAsksTheClientNotToKeepItsContext() {
+        final Fixture f = new Fixture();
+        final ExtensionConfig other = ExtensionConfig.parse("x-other; level=1");
+        when(f.response.getExtensions())
+            .thenReturn(List.of(ExtensionConfig.parse("permessage-deflate; client_max_window_bits=12"), other));
+
+        assertNotNull(f.servlet.createWebsocket(f.request, f.response));
+
+        final ArgumentCaptor<List<ExtensionConfig>> answered = ArgumentCaptor.forClass(List.class);
+        verify(f.response).setExtensions(answered.capture());
+        final ExtensionConfig deflate = answered.getValue().get(0);
+        assertEquals("permessage-deflate", deflate.getName());
+        assertTrue(deflate.getParameterKeys().contains("client_no_context_takeover"), deflate.getParameterizedName());
+        assertEquals(12, deflate.getParameter("client_max_window_bits", -1), "what Jetty negotiated is kept");
+        assertSame(other, answered.getValue().get(1), "another extension is answered as it was");
+    }
+
+    @Test
+    public void aConnectionThatIsNotCompressedIsAnsweredAsItWas() {
+        final Fixture f = new Fixture();
+        when(f.response.getExtensions()).thenReturn(List.of(ExtensionConfig.parse("x-other")));
+
+        assertNotNull(f.servlet.createWebsocket(f.request, f.response));
+
+        verify(f.response, never()).setExtensions(any());
     }
 
     @Test

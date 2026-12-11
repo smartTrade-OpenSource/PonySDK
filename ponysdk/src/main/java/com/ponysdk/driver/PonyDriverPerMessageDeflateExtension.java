@@ -23,12 +23,21 @@
 
 package com.ponysdk.driver;
 
+import java.util.List;
+import java.util.zip.Deflater;
+
+import jakarta.websocket.Extension;
+
 import org.glassfish.tyrus.core.frame.Frame;
 import org.glassfish.tyrus.ext.extension.deflate.PerMessageDeflateExtension;
 
 public class PonyDriverPerMessageDeflateExtension extends PerMessageDeflateExtension {
 
+    private static final String CLIENT_NO_CONTEXT_TAKEOVER = "client_no_context_takeover";
+
     private final PonyBandwithListener listener;
+    /** The server asked for {@code client_no_context_takeover}: each message is compressed without the ones before. */
+    private volatile boolean contextDropped;
 
     public PonyDriverPerMessageDeflateExtension(final PonyBandwithListener listener) {
         super();
@@ -41,9 +50,21 @@ public class PonyDriverPerMessageDeflateExtension extends PerMessageDeflateExten
         return super.processIncoming(context, frame);
     }
 
+    /** Tyrus reads no parameter of the response (RFC 7692, 7.1.1.2: a client supports this one). */
+    @Override
+    public void onHandshakeResponse(final ExtensionContext context, final List<Extension.Parameter> responseParameters) {
+        super.onHandshakeResponse(context, responseParameters);
+        contextDropped = responseParameters.stream().anyMatch(p -> CLIENT_NO_CONTEXT_TAKEOVER.equals(p.getName()));
+    }
+
     @Override
     public Frame processOutgoing(final ExtensionContext context, final Frame frame) {
         final Frame f = super.processOutgoing(context, frame);
+        if (contextDropped && frame.isFin() && !frame.isControlFrame()) {
+            for (final Object property : context.getProperties().values()) {
+                if (property instanceof final Deflater deflater) deflater.reset();
+            }
+        }
         if (listener != null) listener.onSendCompressed(getFrameHeaderLength(f) + (int) f.getPayloadLength());
         return f;
     }

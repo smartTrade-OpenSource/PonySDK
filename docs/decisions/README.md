@@ -36,3 +36,4 @@ what was measured once it was built. They are written for the people who change 
 | [0028](0028-web-awesome.md) | Web Awesome, a design system driven from Java through its Custom Elements Manifest | Accepted |
 | [0029](0029-perspective.md) | FINOS Perspective in a PonySDK screen, a table the server feeds with typed arrays | Accepted |
 | [0030](0030-reconnection-by-default.md) | A lost connection suspends its context for 10 seconds by default | Accepted |
+| [0031](0031-client-compression-context.md) | The server asks a page not to keep its compression context between messages | Accepted |

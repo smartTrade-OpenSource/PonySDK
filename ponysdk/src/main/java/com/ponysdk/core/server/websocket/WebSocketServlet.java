@@ -41,6 +41,7 @@ import org.eclipse.jetty.ee11.websocket.server.JettyServerUpgradeRequest;
 import org.eclipse.jetty.ee11.websocket.server.JettyServerUpgradeResponse;
 import org.eclipse.jetty.ee11.websocket.server.JettyWebSocketServlet;
 import org.eclipse.jetty.ee11.websocket.server.JettyWebSocketServletFactory;
+import org.eclipse.jetty.websocket.api.ExtensionConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -53,6 +54,8 @@ import com.ponysdk.core.server.stm.TxnContext;
 public class WebSocketServlet extends JettyWebSocketServlet {
 
     private static final Logger log = LoggerFactory.getLogger(WebSocketServlet.class);
+    private static final String PERMESSAGE_DEFLATE = "permessage-deflate";
+    private static final String CLIENT_NO_CONTEXT_TAKEOVER = "client_no_context_takeover";
 
     private int maxIdleTime = 1000000;
     private final ApplicationManager applicationManager;
@@ -85,6 +88,18 @@ public class WebSocketServlet extends JettyWebSocketServlet {
         // The compression *level* is not exposed by this factory API, but it can be turned off per
         // connection via config.wsPermessageDeflateEnabled (see createWebsocket).
         factory.setCreator(this::createWebsocket);
+    }
+
+    private static boolean isPermessageDeflate(final ExtensionConfig extension) {
+        return PERMESSAGE_DEFLATE.equals(extension.getName());
+    }
+
+    /** The extension with {@code client_no_context_takeover}: a client supports it in a response (RFC 7692, 7.1.1.2). */
+    private static ExtensionConfig withoutClientContext(final ExtensionConfig extension) {
+        if (!isPermessageDeflate(extension)) return extension;
+        final ExtensionConfig copy = ExtensionConfig.parse(extension.getParameterizedName());
+        copy.setParameter(CLIENT_NO_CONTEXT_TAKEOVER);
+        return copy;
     }
 
     protected WebSocket createWebsocket(final JettyServerUpgradeRequest request, final JettyServerUpgradeResponse response) {
@@ -120,6 +135,13 @@ public class WebSocketServlet extends JettyWebSocketServlet {
         // frames (e.g. the headless Pony driver).
         if (config != null && !config.isWsPermessageDeflateEnabled()) {
             response.setExtensions(java.util.List.of());
+        } else if (config != null) {
+            // What a page sends is small: without its compression context between two messages, Jetty returns the
+            // connection's inflater to its pool after each one instead of holding it open (ADR-0031)
+            final java.util.List<ExtensionConfig> negotiated = response.getExtensions();
+            if (negotiated != null && negotiated.stream().anyMatch(WebSocketServlet::isPermessageDeflate)) {
+                response.setExtensions(negotiated.stream().map(WebSocketServlet::withoutClientContext).toList());
+            }
         }
 
         final WebSocket webSocket = new WebSocket();

@@ -147,6 +147,10 @@ specificity.
 - `PDatePicker` sends its dates as the day they fall on in its time zone (`setTimeZone`, UTC by default); a
   `PDateBox` sets its picker's zone to its format's.
 - `DataGrid2`'s default column headers read "Pin / Unpin / Hide" (were "[pin me] / [hide me]").
+- A compressed WebSocket is answered with `client_no_context_takeover`
+  ([ADR-0031](docs/decisions/0031-client-compression-context.md)): the server keeps no inflater between two messages
+  of a page. Browsers and the driver follow it; another client that compresses its messages must reset its
+  compression after each one, or connect with compression off.
 - Transparent reconnection is on by default, with a window of 10 seconds
   ([ADR-0030](docs/decisions/0030-reconnection-by-default.md)): a context whose connection is lost is destroyed, and
   its `ContextDestroyListener`s run, 10 seconds later, or not at all when its terminal comes back. An application
