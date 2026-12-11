@@ -105,7 +105,7 @@ of [`ApplicationConfiguration`](configuration.md). Your IDE completes them from 
 What is not here is Boot's own, or the application's:
 
 - Session timeout, cookie and port: `server.servlet.session.timeout`, `server.servlet.session.cookie.secure`,
-  `server.port`. `ApplicationConfiguration.sessionTimeout` is stored and not applied. Set the cookie `Secure` behind TLS
+  `server.port`. Set the cookie `Secure` behind TLS
   (`PonySDKServer`'s default; Boot's is off).
 - HTTP compression of the page and the terminal: `server.compression.enabled=true` (off in Boot; the terminal's 52,817 B go
   as 10,899 B).

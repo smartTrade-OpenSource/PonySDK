@@ -43,7 +43,6 @@ public class ShowcaseMain {
             "name=\"theme-color\" content=\"#ffffff\"",
             "name=\"description\" content=\"PonySDK: real-time web UIs written only in Java\"")));
         configuration.setApplicationContextName("sample");
-        configuration.setSessionTimeout(60);
         configuration.setReconnectionTimeoutMs(10_000); // 10s transparent reconnect window
         // The pages allowed to embed the showcase: the portal (docs/decisions/0008-embedded-application.md)
         configuration.setWsAllowedOrigins(Set.of("http://[::1]:" + PORTAL_PORT, "http://localhost:" + PORTAL_PORT,

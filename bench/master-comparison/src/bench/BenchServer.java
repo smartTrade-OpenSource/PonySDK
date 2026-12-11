@@ -29,7 +29,6 @@ public final class BenchServer {
         configuration.setApplicationName("bench");
         configuration.setApplicationDescription("bench");
         configuration.setApplicationContextName("bench");
-        configuration.setSessionTimeout(60);
         configuration.setEntryPointClass(BenchEntryPoint.class);
         // Reflective so this source still compiles against a version without the setting
         if (Boolean.getBoolean("bench.adaptive")) ApplicationConfiguration.class

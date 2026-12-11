@@ -137,16 +137,6 @@ public class ApplicationConfigurationTest {
     }
 
     /**
-     * Test method for {@link com.ponysdk.core.server.application.ApplicationConfiguration#getSessionTimeout()}.
-     */
-    @Test
-    public void testGetSessionTimeout() {
-        final int expected = 321;
-        config.setSessionTimeout(expected);
-        assertEquals(expected, config.getSessionTimeout());
-    }
-
-    /**
      * Test method for {@link com.ponysdk.core.server.application.ApplicationConfiguration#getJavascript()}.
      */
     @Test
@@ -252,7 +242,6 @@ public class ApplicationConfigurationTest {
             .applicationDescription("description")
             .applicationContextName("context")
             .entryPointClass(EntryPoint.class)
-            .sessionTimeout(42)
             .heartBeatPeriod(7, TimeUnit.SECONDS)
             .enableClientToServerHeartBeat(false)
             .reconnectionTimeoutMs(15_000)
@@ -298,7 +287,6 @@ public class ApplicationConfigurationTest {
         assertEquals("description", built.getApplicationDescription());
         assertEquals("context", built.getApplicationContextName());
         assertEquals(EntryPoint.class, built.getEntryPointClass());
-        assertEquals(42, built.getSessionTimeout());
         assertEquals(7, built.getHeartBeatPeriod());
         assertEquals(TimeUnit.SECONDS, built.getHeartBeatPeriodTimeUnit());
         assertFalse(built.isEnableClientToServerHeartBeat());

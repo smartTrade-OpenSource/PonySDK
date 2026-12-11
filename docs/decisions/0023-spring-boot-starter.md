@@ -40,7 +40,7 @@ the AJAX, stream and `/health` servlets, and a CORS filter, in a context named a
 8. Not carried over from `ponysdk-spring`: `SpringEntryPoint` (it needs five beans that the XML declares per screen; an
    application that keeps it declares them in the scope `ui`), `InitializingActivity.afterContextInitialized` (beans of the
    scope `ui` are created when asked for, not at a context refresh), and the client XML files.
-   Not mapped: `sessionTimeout` (`ApplicationConfiguration` stores it and nothing applies it; Boot's
+   Not mapped: `sessionTimeout` (`ApplicationConfiguration` stored it and nothing applied it, removed since; Boot's
    `server.servlet.session.timeout` is the real one) and `hotReload` (see below).
 
 ## Options considered
