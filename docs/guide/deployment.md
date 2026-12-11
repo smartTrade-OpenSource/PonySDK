@@ -28,7 +28,7 @@ month for the balancer and two small tasks; the AWS Pricing Calculator gives it 
 | ALB idle timeout | The default, 60 s | A silent client is pinged every half heartbeat period, 2.5 s by default ([ADR-0006](../decisions/0006-liveness-by-ping.md)): the connection is never idle that long |
 | `PonySDKServer.setUseSSL(false)` | | TLS ends at the balancer |
 | `setSessionCookieSecure(true)` | The default | The browser speaks HTTPS to the balancer |
-| `ApplicationConfiguration.setReconnectionTimeoutMs` | 10 000 or more | A network cut resumes the same context instead of a new page |
+| `ApplicationConfiguration.setReconnectionTimeoutMs` | The default, 10 000, or more | A network cut resumes the same context instead of a new page |
 | `PonySDKServer.setDrainMillis` | Below the deregistration delay and the stop timeout | See below |
 
 ## A server that stops

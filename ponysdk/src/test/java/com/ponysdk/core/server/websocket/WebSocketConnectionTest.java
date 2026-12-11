@@ -62,6 +62,10 @@ public class WebSocketConnectionTest {
 
     private final List<byte[]> sent = new ArrayList<>();
     private final ApplicationConfiguration configuration = new ApplicationConfiguration();
+
+    {
+        configuration.setReconnectionTimeoutMs(0); // a close destroys the context at once
+    }
     private final ApplicationManager applicationManager = Mockito.mock(ApplicationManager.class);
     private final TxnContext txnContext = Mockito.mock(TxnContext.class);
     private WebSocket webSocket;
@@ -270,6 +274,27 @@ public class WebSocketConnectionTest {
         Mockito.verify(session).disconnect();
         assertFalse(created.isAlive());
         assertEquals(StatusCode.NO_CLOSE, created.getCloseStatusCode());
+    }
+
+    @Test
+    public void byDefaultADeadConnectionSuspendsItsContext() {
+        configuration.setReconnectionTimeoutMs(new ApplicationConfiguration().getReconnectionTimeoutMs()); // ADR-0030
+        final UIContext created = open();
+
+        webSocket.connectionDead();
+
+        assertTrue(created.isAlive());
+        assertTrue(created.isSuspended(), "kept for its terminal to come back");
+    }
+
+    @Test
+    public void byDefaultAPageLeftDestroysItsContext() {
+        configuration.setReconnectionTimeoutMs(new ApplicationConfiguration().getReconnectionTimeoutMs()); // ADR-0030
+        final UIContext created = open();
+
+        webSocket.onWebSocketClose(WebSocket.CLOSE_PAGE_LEFT, "page left", Callback.NOOP);
+
+        assertFalse(created.isAlive(), "no terminal can come back from a page that is gone");
     }
 
     @Test

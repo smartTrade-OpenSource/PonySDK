@@ -52,6 +52,7 @@ public class ApplicationConfigurationTest {
      */
     @Test
     public void testWebSocketConfigDefaultsAndSetters() {
+        assertEquals(10_000, config.getReconnectionTimeoutMs(), "a lost connection is given 10 seconds to come back (ADR-0030)");
         // Secure / safe defaults
         assertTrue(config.isWsOriginCheckEnabled(), "Origin check (anti-CSWSH) must be on by default");
         assertTrue(config.isWsPermessageDeflateEnabled(), "permessage-deflate on by default");
