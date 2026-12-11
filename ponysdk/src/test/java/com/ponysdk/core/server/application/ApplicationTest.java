@@ -68,6 +68,19 @@ public class ApplicationTest {
         assertEquals(uiContext2, application.getUIContext(uiContextID2));
     }
 
+    @Test
+    public void testAContextRegisteredInASessionAlreadyInvalidatedIsStillRegistered() {
+        final HttpSession invalidated = Mockito.mock(HttpSession.class);
+        Mockito.doThrow(new IllegalStateException("invalidated")).when(invalidated).setMaxInactiveInterval(-1);
+        final Application gone = new Application("gone", invalidated, Mockito.mock(ApplicationConfiguration.class));
+        final UIContext uiContext = Mockito.mock(UIContext.class);
+        Mockito.when(uiContext.getID()).thenReturn(7);
+
+        gone.registerUIContext(uiContext);
+
+        assertEquals(uiContext, gone.getUIContext(7));
+    }
+
     /**
      * Test method for {@link com.ponysdk.core.server.application.Application#deregisterUIContext(int)}.
      */

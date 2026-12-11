@@ -67,7 +67,7 @@ public class AjaxServletTest {
         Mockito.when(session.getId()).thenReturn("0");
         Mockito.when(request.getSession(false)).thenReturn(session);
 
-        final Application application = new Application("0", null, null);
+        final Application application = new Application("0", Mockito.mock(HttpSession.class), null);
         final UIContext uiContext = Mockito.mock(UIContext.class);
         Mockito.when(uiContext.getID()).thenReturn(uiContextID);
         Mockito.when(uiContext.isAlive()).thenReturn(true);
@@ -121,7 +121,7 @@ public class AjaxServletTest {
         final int pObjectID = 2;
 
         // Victim's context lives in the victim's application (session "victim")
-        final Application victim = new Application("victim", null, null);
+        final Application victim = new Application("victim", Mockito.mock(HttpSession.class), null);
         final UIContext victimContext = Mockito.mock(UIContext.class);
         Mockito.when(victimContext.getID()).thenReturn(victimContextID);
         Mockito.when(victimContext.isAlive()).thenReturn(true);
