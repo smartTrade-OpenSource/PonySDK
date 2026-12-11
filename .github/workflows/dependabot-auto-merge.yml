@@ -1,0 +1,30 @@
+name: Dependabot auto-merge
+
+# A Dependabot pull request of a patch or minor version is merged once the checks master requires pass; a major one waits
+# for a person. The versions are 14 days old at least (cooldown in dependabot.yml).
+# Needs, in the repository's settings: "Allow auto-merge", and master protected with the CI's jobs as required checks.
+# Without them `gh pr merge --auto` is refused and the pull request waits, as before.
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    name: Merge a patch or minor update
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the update
+        id: update
+        uses: dependabot/fetch-metadata@v3
+
+      - name: Merge once the required checks pass
+        if: steps.update.outputs.update-type != 'version-update:semver-major'
+        run: gh pr merge --auto --merge --match-head-commit "$HEAD_SHA" "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
