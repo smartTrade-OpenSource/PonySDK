@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+import jakarta.websocket.Extension;
+
 import org.glassfish.tyrus.core.extension.ExtendedExtension.ExtensionContext;
 import org.glassfish.tyrus.core.frame.Frame;
 import org.junit.jupiter.api.Test;
@@ -100,6 +102,62 @@ public class PonyDriverPerMessageDeflateExtensionTest {
 
         assertArrayEquals(payload, decompressed.getPayloadData());
         assertEquals(List.of(2 + expectedLengthBytes + compressedLength), received, "an unmasked frame has no masking key");
+    }
+
+    private static Frame message(final byte[] payload) {
+        return Frame.builder().fin(true).opcode(BINARY).mask(true).maskingKey(0x01020304).payloadData(payload).build();
+    }
+
+    /** What a server that keeps no context does with each message: inflates it with nothing before it. */
+    private static byte[] inflatedAlone(final Frame compressed) {
+        final PonyDriverPerMessageDeflateExtension server = new PonyDriverPerMessageDeflateExtension(null);
+        final ExtensionContext serverContext = context();
+        server.onExtensionNegotiation(serverContext, List.of());
+        return server.processIncoming(serverContext, Frame.builder(compressed).mask(false).maskingKey(null).build())
+            .getPayloadData();
+    }
+
+    private static Extension.Parameter parameter(final String name) {
+        return new Extension.Parameter() {
+
+            @Override
+            public String getName() {
+                return name;
+            }
+
+            @Override
+            public String getValue() {
+                return null;
+            }
+        };
+    }
+
+    @Test
+    public void aServerThatDropsTheContextGetsEachMessageCompressedAlone() {
+        final byte[] payload = "{\"1\":42,\"handler\":\"click\",\"x\":120,\"y\":48}".getBytes();
+        final PonyDriverPerMessageDeflateExtension client = new PonyDriverPerMessageDeflateExtension(null);
+        final ExtensionContext clientContext = context();
+        client.onHandshakeResponse(clientContext, List.of(parameter("client_no_context_takeover")));
+
+        final Frame first = client.processOutgoing(clientContext, message(payload));
+        final Frame second = client.processOutgoing(clientContext, message(payload));
+
+        assertEquals(first.getPayloadLength(), second.getPayloadLength(), "nothing of the first message is referred to");
+        assertArrayEquals(payload, inflatedAlone(first));
+        assertArrayEquals(payload, inflatedAlone(second));
+    }
+
+    @Test
+    public void aServerThatKeepsTheContextGetsAMessageCompressedAgainstTheOnesBefore() {
+        final byte[] payload = "{\"1\":42,\"handler\":\"click\",\"x\":120,\"y\":48}".getBytes();
+        final PonyDriverPerMessageDeflateExtension client = new PonyDriverPerMessageDeflateExtension(null);
+        final ExtensionContext clientContext = context();
+        client.onHandshakeResponse(clientContext, List.of(parameter("client_max_window_bits")));
+
+        final Frame first = client.processOutgoing(clientContext, message(payload));
+        final Frame second = client.processOutgoing(clientContext, message(payload));
+
+        assertTrue(second.getPayloadLength() < first.getPayloadLength(), "the second message refers to the first");
     }
 
     @Test
