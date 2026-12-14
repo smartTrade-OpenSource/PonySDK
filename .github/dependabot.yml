@@ -19,6 +19,10 @@ updates:
       interval: weekly
     cooldown:
       default-days: 14
+    # @types/node follows the Node major the CI runs (24): a newer major would type APIs that runtime lacks.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm:
         patterns: ["*"]
