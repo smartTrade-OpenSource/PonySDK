@@ -42,8 +42,9 @@ export class ListBox extends FocusWidget {
         return indexes.join(',');
     }
 
+    /** The value of an option is its text, as GWT addItem(text) did: PListBox sends no other, and test drivers select by value. */
     insertItem(text: string, index: number): void {
-        const option = new Option(text);
+        const option = new Option(text, text);
         const before = index === -1 ? null : this.select.options[index] ?? null;
         this.select.add(option, before);
     }
@@ -65,14 +66,14 @@ const LIST_BOX: Setters<ListBox> = new Map<number, (w: ListBox, r: Reader) => vo
         r.read(); // ITEM_GROUP
         const group = document.createElement('optgroup');
         group.label = r.str;
-        for (const item of items) group.append(new Option(String(item)));
+        for (const item of items) group.append(new Option(String(item), String(item)));
         w.select.append(group);
     }],
     [K.ITEM_UPDATED, (w, r) => {
         const text = r.str;
         r.read(); // INDEX
         const option = w.select.options[r.int];
-        if (option !== undefined) option.text = text;
+        if (option !== undefined) option.text = option.value = text;
     }],
     [K.ITEM_REMOVED, (w, r) => w.select.options[r.int]?.remove()],
     [K.SELECTED, (w, r) => {

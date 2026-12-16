@@ -124,9 +124,11 @@ for (const name of readdirSync(dir).filter(f => f.endsWith('.json'))) {
     const s = scripts.get(script);
     if (!s) throw new Error(`no source map for ${script} in ${dist}`);
     // The coverage holds no source: the script the page ran is the built one when its length is (V8 may leave out
-    // the top-level function of a script, never a range beyond its end)
-    if (entry.functions.some(f => f.ranges[0].startOffset === 0 ? f.ranges[0].endOffset !== s.text.length
-      : f.ranges[0].endOffset > s.text.length)) {
+    // the top-level function of a script, never a range beyond its end). The top level is the unnamed function that
+    // starts at 0 and ends last: a script may also begin with a named function, which ends before the script does.
+    const topLevel = entry.functions.filter(f => f.functionName === '' && f.ranges[0].startOffset === 0)
+      .reduce((widest, f) => !widest || f.ranges[0].endOffset > widest.ranges[0].endOffset ? f : widest, undefined);
+    if (entry.functions.some(f => f.ranges[0].endOffset > s.text.length) || (topLevel && topLevel.ranges[0].endOffset !== s.text.length)) {
       throw new Error(`${entry.url} is not ${join(dist, script)}: rebuild the terminal and restart the server`);
     }
     browserRuns.push([script, entry.functions]);

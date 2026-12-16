@@ -25,8 +25,10 @@ saved.
 1. `terminal.js` is the core, an ES module. It exports what the seven modules use of it (`src/core-api.ts`: the
    model's keys, `Widget`, `FocusWidget`, `BaseObject`, `about`, `FLAG`, `POPUP_CLASS`) and imports nothing
    statically.
-2. Each module is built apart into `chunks/<name>.js`, importing the core from `../terminal.js`: one module instance
-   of the core, so `instanceof` holds. A module no other uses goes with its chunk (the date patterns with the date
+2. Each module is built apart into `chunks/<name>.js`, taking the core from the terminal that started, which
+   `terminal.js` publishes on `globalThis` under its URL without the query (`src/single-instance.ts`): one core, so
+   `instanceof` holds, even when the host page loads `terminal.js?v=X` and the chunk's `../terminal.js` is a second
+   module instance, which starts nothing. A module no other uses goes with its chunk (the date patterns with the date
    picker). The build (`terminal/build.mjs`) fails when a chunk imports a name the core does not export.
 3. `BootstrapServlet` loads `terminal.js` with `type="module"`: deferred like before, in order with `legacy.js`.
 4. The factory knows each type's module. For a type whose module is not loaded, the dispatcher stops at the block
